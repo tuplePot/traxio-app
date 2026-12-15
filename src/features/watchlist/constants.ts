@@ -43,7 +43,14 @@ export const INTERVAL_LABELS: Record<(typeof MARKET_INTERVALS)[number], string> 
   "1w": "1W",
 }
 
-export const LIMIT = 500
+/** Candle yang digambar di chart. */
+export const CHART_BARS = 1000
+
+/**
+ * Candle yang dimuat. 1000 candle ekstra tidak digambar: itu pemanasan engine
+ * sinyal, supaya semua candle yang terlihat bisa punya panah.
+ */
+export const LIMIT = CHART_BARS + 1000
 
 /** Label sumber data yang tampil di header chart. */
 export const SOURCE_LABELS: Record<CandleSource, string> = {

@@ -1,10 +1,11 @@
-import { useEffect, useRef } from "react"
+import { useEffect } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { wsManager } from "@/lib/websocket"
 import { fetchCandles } from "@/server/market-data"
+import { INTERVAL_MS } from "@/types/market"
 import type { CandleResult } from "@/types/market"
-import type { OHLCV } from "@/types/trading"
 import type { WatchlistItem } from "@/db/schema/watchlist"
+import { mergeCandle } from "@/utils/candles"
 import { LIMIT } from "../constants"
 import type { Interval } from "../types"
 
@@ -14,19 +15,24 @@ const INTRADAY = new Set<Interval>(["1m", "5m", "15m", "30m", "1h"])
  * Ambil candle data untuk satu item dari sumber mana pun (server yang resolve:
  * Binance spot/futures, Bybit, OKX, Gate, CoinGecko, Yahoo). Kalau sumbernya
  * Binance spot, update realtime lewat websocket; selain itu polling berkala.
+ * Boleh dipakai beberapa kali bersamaan (mis. timeframe chart + timeframe besar).
  */
-export function useCandleStream(activeItem: WatchlistItem, interval: Interval) {
+export function useCandleStream(
+  activeItem: WatchlistItem,
+  interval: Interval,
+  { enabled = true }: { enabled?: boolean } = {}
+) {
   const queryClient = useQueryClient()
-  const isMounted = useRef(true)
-  const queryKey = ["candles", activeItem.symbol, activeItem.exchange, interval]
+  const { symbol, exchange } = activeItem
 
   const candleQuery = useQuery({
-    queryKey,
+    queryKey: ["candles", symbol, exchange, interval],
+    enabled,
     queryFn: () =>
       fetchCandles({
         data: {
-          symbol: activeItem.symbol,
-          exchange: activeItem.exchange,
+          symbol,
+          exchange,
           interval,
           description: activeItem.description ?? undefined,
           limit: LIMIT,
@@ -44,31 +50,42 @@ export function useCandleStream(activeItem: WatchlistItem, interval: Interval) {
   const isRealtime = source === "binance"
 
   useEffect(() => {
-    if (!isRealtime || !sourceSymbol) return
-    isMounted.current = true
-    wsManager.connect()
-    wsManager.subscribeKline(sourceSymbol, interval, (c) => {
-      if (!isMounted.current) return
-      queryClient.setQueryData<CandleResult>(
-        ["candles", activeItem.symbol, activeItem.exchange, interval],
-        (prev) => {
-          if (!prev) return prev
-          const updated: OHLCV[] = [...prev.candles]
-          const last = updated.length - 1
-          if (last >= 0 && updated[last].time === c.time) updated[last] = c
-          else {
-            updated.push(c)
-            if (updated.length > LIMIT) updated.shift()
-          }
-          return { ...prev, candles: updated }
+    if (!enabled || !isRealtime || !sourceSymbol) return
+    const queryKey = ["candles", symbol, exchange, interval]
+    // cancelRefetch: false → tick beruntun tidak membatalkan request yang jalan.
+    const refetch = () =>
+      void queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false })
+
+    return wsManager.subscribeKline(
+      sourceSymbol,
+      interval,
+      (candle) => {
+        const prev = queryClient.getQueryData<CandleResult>(queryKey)
+        const last = prev?.candles.at(-1)
+        if (!prev || !last) return
+        const step = candle.time - last.time
+        // Ada candle terlewat, atau candle terakhir diganti tanpa pernah
+        // menerima versi finalnya → ambil ulang supaya datanya pasti final.
+        if (step > INTERVAL_MS[interval] || (step > 0 && !last.closed)) {
+          refetch()
+          return
         }
-      )
-    })
-    return () => {
-      isMounted.current = false
-      wsManager.disconnect()
-    }
-  }, [activeItem.symbol, activeItem.exchange, interval, isRealtime, sourceSymbol, queryClient])
+        queryClient.setQueryData<CandleResult>(queryKey, {
+          ...prev,
+          candles: mergeCandle(prev.candles, candle, LIMIT),
+        })
+      },
+      refetch
+    )
+  }, [
+    symbol,
+    exchange,
+    interval,
+    enabled,
+    isRealtime,
+    sourceSymbol,
+    queryClient,
+  ])
 
   return {
     candleQuery,

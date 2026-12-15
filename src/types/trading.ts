@@ -5,6 +5,11 @@ export interface OHLCV {
   low: number;
   close: number;
   volume: number;
+  /**
+   * Hanya berarti untuk candle TERAKHIR: true kalau sudah final. Candle sebelum
+   * yang terakhir pasti sudah close. Pakai closedCount() dari utils/candles.
+   */
+  closed?: boolean;
 }
 
 export interface Signal {

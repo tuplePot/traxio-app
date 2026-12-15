@@ -5,13 +5,22 @@ import { moveSymbolToGroup } from "@/server/watchlist-groups"
 import type { TVSymbol } from "@/server/symbol-search"
 import type { WatchlistItem } from "@/db/schema/watchlist"
 
-export function useWatchlistItems(initialItems: WatchlistItem[]) {
+interface UseWatchlistItemsOptions {
+  initialItems: WatchlistItem[]
+  /** Dipanggil setelah simbol berhasil ditambah (atau ternyata sudah ada). */
+  onItemAdded: (item: WatchlistItem) => void
+  /** Dipanggil setelah item dihapus. `remaining` = sisa item yang sedang tampil. */
+  onItemRemoved: (item: WatchlistItem, remaining: WatchlistItem[]) => void
+}
+
+export function useWatchlistItems({
+  initialItems,
+  onItemAdded,
+  onItemRemoved,
+}: UseWatchlistItemsOptions) {
   const queryClient = useQueryClient()
 
   const [items, setItems] = useState<WatchlistItem[]>(initialItems)
-  const [activeItemId, setActiveItemId] = useState<string | null>(
-    initialItems[0]?.id ?? null
-  )
 
   async function addSymbol(sym: TVSymbol, groupId: string | null) {
     const item = await addToWatchlist({
@@ -26,18 +35,17 @@ export function useWatchlistItems(initialItems: WatchlistItem[]) {
     setItems((prev) =>
       prev.find((i) => i.id === item.id) ? prev : [...prev, item]
     )
-    setActiveItemId(item.id)
+    onItemAdded(item)
     queryClient.invalidateQueries({ queryKey: ["watchlist"] })
   }
 
   async function removeItem(item: WatchlistItem, visibleItems: WatchlistItem[]) {
     await removeFromWatchlist({ data: { id: item.id } })
     setItems((prev) => prev.filter((i) => i.id !== item.id))
-    setActiveItemId((current) => {
-      if (current !== item.id) return current
-      const remaining = visibleItems.filter((i) => i.id !== item.id)
-      return remaining[0]?.id ?? null
-    })
+    onItemRemoved(
+      item,
+      visibleItems.filter((i) => i.id !== item.id)
+    )
     queryClient.invalidateQueries({ queryKey: ["watchlist"] })
   }
 
@@ -58,8 +66,6 @@ export function useWatchlistItems(initialItems: WatchlistItem[]) {
 
   return {
     items,
-    activeItemId,
-    setActiveItemId,
     addSymbol,
     removeItem,
     moveItemToGroup,

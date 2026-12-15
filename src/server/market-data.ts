@@ -1,9 +1,10 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import type { OHLCV } from "@/types/trading"
-import { MARKET_INTERVALS } from "@/types/market"
+import { INTERVAL_MS, MARKET_INTERVALS } from "@/types/market"
 import type { CandleResult, CandleSource, MarketInterval } from "@/types/market"
-import { WEEK_MS, aggregateCandles } from "@/utils/candles"
+import { BINANCE_MAX_KLINES, fetchBinanceKlines, parseKlines } from "@/lib/binance"
+import { WEEK_MS, aggregateCandles, fetchPaged } from "@/utils/candles"
 import { YAHOO_EXCHANGES, getYahooCandles } from "./yahoo-finance"
 
 /**
@@ -13,23 +14,9 @@ import { YAHOO_EXCHANGES, getYahooCandles } from "./yahoo-finance"
  * publik, CoinGecko jadi cadangan terakhir.
  */
 
-const INTERVAL_MS: Record<MarketInterval, number> = {
-  "1m": 60_000,
-  "5m": 300_000,
-  "15m": 900_000,
-  "30m": 1_800_000,
-  "1h": 3_600_000,
-  "4h": 14_400_000,
-  "1d": 86_400_000,
-  "1w": 604_800_000,
-}
-
 const DAY_MS = 86_400_000
-const HEADERS = {
-  "User-Agent":
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-  Accept: "application/json",
-}
+// Tanpa User-Agent browser palsu: Gate menolaknya dengan 403.
+const HEADERS = { Accept: "application/json" }
 
 async function getJson<T>(url: string): Promise<T | null> {
   try {
@@ -45,27 +32,18 @@ async function getJson<T>(url: string): Promise<T | null> {
 
 type Fetcher = (symbol: string, interval: MarketInterval, limit: number) => Promise<OHLCV[]>
 
-function parseBinanceRows(rows: unknown): OHLCV[] {
-  if (!Array.isArray(rows)) return []
-  return (rows as unknown[][]).map((r) => ({
-    time: r[0] as number,
-    open: parseFloat(r[1] as string),
-    high: parseFloat(r[2] as string),
-    low: parseFloat(r[3] as string),
-    close: parseFloat(r[4] as string),
-    volume: parseFloat(r[5] as string),
-  }))
-}
-
-const binanceSpot: Fetcher = async (symbol, interval, limit) =>
-  parseBinanceRows(
-    await getJson(
-      `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${Math.min(limit, 1000)}`,
-    ),
-  )
+const binanceSpot: Fetcher = (symbol, interval, limit) =>
+  fetchPaged(limit, BINANCE_MAX_KLINES, async (size, endTime) => {
+    try {
+      const res = await fetchBinanceKlines(symbol, interval, size, endTime)
+      return res.ok ? parseKlines(await res.json()) : []
+    } catch {
+      return []
+    }
+  })
 
 const binanceFutures: Fetcher = async (symbol, interval, limit) =>
-  parseBinanceRows(
+  parseKlines(
     await getJson(
       `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${Math.min(limit, 1500)}`,
     ),
@@ -117,9 +95,25 @@ const GATE_INTERVAL: Record<MarketInterval, string> = {
   "1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "1h": "1h", "4h": "4h", "1d": "1d", "1w": "7d",
 }
 
-const gate: Fetcher = async (symbol, interval, limit) => {
+const GATE_MAX_CANDLES = 1000
+
+const gate: Fetcher = (symbol, interval, limit) =>
+  fetchPaged(limit, GATE_MAX_CANDLES, (size, endTime) => gatePage(symbol, interval, size, endTime))
+
+async function gatePage(
+  symbol: string,
+  interval: MarketInterval,
+  size: number,
+  endTime?: number,
+): Promise<OHLCV[]> {
+  // Gate menolak `limit` bersama `from`/`to`, jadi halaman lama memakai rentang waktu.
+  let range = `limit=${size}`
+  if (endTime !== undefined) {
+    const to = endTime + 1 - INTERVAL_MS[interval]
+    range = `from=${(to - (size - 1) * INTERVAL_MS[interval]) / 1000}&to=${to / 1000}`
+  }
   const rows = await getJson<string[][]>(
-    `https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=${symbol}&interval=${GATE_INTERVAL[interval]}&limit=${Math.min(limit, 1000)}`,
+    `https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=${symbol}&interval=${GATE_INTERVAL[interval]}&${range}`,
   )
   if (!Array.isArray(rows)) return []
   // [t(sec), quoteVolume, close, high, low, open, baseVolume, closed]
@@ -179,13 +173,25 @@ async function coinGeckoCandles(id: string, interval: MarketInterval, limit: num
     })
     return interval === "1w" ? aggregateCandles(daily, WEEK_MS) : daily
   }
-  // OHLC endpoint: days=1 → 30m, days≤30 → 4h
+  // OHLC endpoint hanya punya dua granularitas: days=1 → 30m, days≤30 → 4h.
+  // 1h diagregasi dari 30m; interval lebih kecil tidak tersedia.
+  if (interval === "1m" || interval === "5m" || interval === "15m") return []
   const days = interval === "4h" ? 30 : 1
   const rows = await getJson<number[][]>(
     `https://api.coingecko.com/api/v3/coins/${id}/ohlc?vs_currency=usd&days=${days}`,
   )
   if (!Array.isArray(rows)) return []
-  return rows.map((r) => ({ time: r[0], open: r[1], high: r[2], low: r[3], close: r[4], volume: 0 }))
+  // Timestamp CoinGecko = waktu TUTUP candle; app memakai waktu buka.
+  const step = INTERVAL_MS[interval === "4h" ? "4h" : "30m"]
+  const candles = rows.map((r) => ({
+    time: Math.round(r[0] / step) * step - step,
+    open: r[1],
+    high: r[2],
+    low: r[3],
+    close: r[4],
+    volume: 0,
+  }))
+  return interval === "1h" ? aggregateCandles(candles, INTERVAL_MS["1h"]) : candles
 }
 
 // ── Symbol parsing ───────────────────────────────────────────────────────────
@@ -357,8 +363,29 @@ async function getCryptoCandles(
   return { candles, source: "coingecko", sourceSymbol: finalCoin.id, currency: "USD" }
 }
 
+/** Jeda setelah waktu tutup sebelum candle dianggap final oleh sumbernya. */
+const CLOSE_GRACE_MS = 1_000
+
+/** Tandai apakah candle terakhir sudah close saat request dikirim. */
+function markLastClosed(result: CandleResult, interval: MarketInterval, requestedAt: number): CandleResult {
+  const last = result.candles.at(-1)
+  if (!last) return result
+  const closed = last.time + INTERVAL_MS[interval] + CLOSE_GRACE_MS <= requestedAt
+  return { ...result, candles: [...result.candles.slice(0, -1), { ...last, closed }] }
+}
+
 /** Ambil candle untuk simbol watchlist dari exchange apa pun. Dipakai chart & analisis. */
 export async function getCandles(
+  symbol: string,
+  exchange: string,
+  interval: MarketInterval,
+  opts: { limit?: number; description?: string } = {},
+): Promise<CandleResult> {
+  const requestedAt = Date.now()
+  return markLastClosed(await resolveCandles(symbol, exchange, interval, opts), interval, requestedAt)
+}
+
+async function resolveCandles(
   symbol: string,
   exchange: string,
   interval: MarketInterval,
@@ -385,7 +412,7 @@ export const fetchCandles = createServerFn()
       exchange: z.string().min(1),
       interval: z.enum(MARKET_INTERVALS),
       description: z.string().optional(),
-      limit: z.number().int().min(10).max(1000).optional(),
+      limit: z.number().int().min(10).max(2000).optional(),
     }),
   )
   .handler(({ data }) =>

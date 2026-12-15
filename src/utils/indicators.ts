@@ -34,10 +34,11 @@ export function calculateEMA(data: number[], period: number): number[] {
   return ema
 }
 
+/** RSI dengan smoothing Wilder (sama dengan TradingView). */
 export function calculateRSI(data: number[], period: number = 14): number[] {
-  const rsi = []
-  let gains = 0
-  let losses = 0
+  const rsi: number[] = []
+  let avgGain = 0
+  let avgLoss = 0
 
   for (let i = 0; i < data.length; i++) {
     if (i === 0) {
@@ -46,31 +47,27 @@ export function calculateRSI(data: number[], period: number = 14): number[] {
     }
 
     const diff = data[i] - data[i - 1]
-    if (diff > 0) gains += diff
-    else losses -= diff
+    const gain = Math.max(diff, 0)
+    const loss = Math.max(-diff, 0)
 
-    if (i < period) {
-      rsi.push(NaN)
-    } else if (i === period) {
-      const avgGain = gains / period
-      const avgLoss = losses / period
-      const rs = avgLoss === 0 ? 100 : avgGain / avgLoss
-      rsi.push(100 - 100 / (1 + rs))
+    if (i <= period) {
+      avgGain += gain / period
+      avgLoss += loss / period
     } else {
-      const prevDiff = data[i - period] - data[i - period - 1]
-      const oldGain = prevDiff > 0 ? prevDiff : 0
-      const oldLoss = prevDiff < 0 ? -prevDiff : 0
-
-      const avgGain = (gains - oldGain + (diff > 0 ? diff : 0)) / period
-      const avgLoss = (losses - oldLoss + (diff < 0 ? -diff : 0)) / period
-      const rs = avgLoss === 0 ? 100 : avgGain / avgLoss
-      rsi.push(100 - 100 / (1 + rs))
-
-      gains = gains - oldGain + (diff > 0 ? diff : 0)
-      losses = losses - oldLoss + (diff < 0 ? -diff : 0)
+      avgGain = (avgGain * (period - 1) + gain) / period
+      avgLoss = (avgLoss * (period - 1) + loss) / period
     }
+
+    if (i < period) rsi.push(NaN)
+    else rsi.push(rsiFromAverages(avgGain, avgLoss))
   }
   return rsi
+}
+
+/** 50 kalau harga tidak bergerak sama sekali. */
+export function rsiFromAverages(avgGain: number, avgLoss: number): number {
+  if (avgLoss === 0) return avgGain === 0 ? 50 : 100
+  return 100 - 100 / (1 + avgGain / avgLoss)
 }
 
 export function calculateMACD(

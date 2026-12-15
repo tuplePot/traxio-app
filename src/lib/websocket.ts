@@ -1,119 +1,218 @@
 import type { OHLCV } from "@/types/trading"
+import { BINANCE_WS_URLS } from "./binance"
 
-export type WSEvent = "kline" | "trade" | "depth"
+type KlineCallback = (kline: OHLCV) => void
 
-interface WSSubscriber {
-  event: WSEvent
-  callback: (data: unknown) => void
+interface Subscriber {
+  onKline: KlineCallback
+  onReconnect?: () => void
 }
 
-interface PendingSubscription {
-  stream: string
-  payload: object
+interface KlineMessage {
+  e?: string
+  s: string
+  k: {
+    t: number
+    i: string
+    o: string
+    h: string
+    l: string
+    c: string
+    v: string
+    x: boolean
+  }
 }
 
-class WebSocketManager {
+/** Binance membatasi 5 pesan/detik per koneksi → perubahan stream digabung dulu. */
+const FLUSH_DELAY_MS = 100
+/** Koneksi dibiarkan terbuka sebentar supaya ganti timeframe tidak reconnect. */
+const IDLE_CLOSE_MS = 5_000
+/** Tidak ada pesan selama ini = koneksi mati diam-diam (mis. laptop habis sleep). */
+const STALE_MS = 120_000
+const MAX_RECONNECT_MS = 30_000
+
+/**
+ * Satu koneksi Binance untuk seluruh app. Tiap pemanggil subscribeKline hanya
+ * mengatur langganannya sendiri; koneksi dibuka & ditutup otomatis.
+ */
+export class WebSocketManager {
   private ws: WebSocket | null = null
-  private readonly url: string
-  private subscribers: WSSubscriber[] = []
-  private isConnecting = false
-  private reconnectAttempts = 0
-  private pendingStreams: PendingSubscription[] = []
+  private urlIndex = 0
+  private attempts = 0
+  private hasConnected = false
+  private messageId = 0
+  /** Stream yang sudah dikirim SUBSCRIBE di koneksi aktif. */
+  private active = new Set<string>()
+  private subscribers = new Map<string, Set<Subscriber>>()
+  private flushTimer: ReturnType<typeof setTimeout> | null = null
+  private idleTimer: ReturnType<typeof setTimeout> | null = null
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  private staleTimer: ReturnType<typeof setTimeout> | null = null
 
-  constructor(url = "wss://stream.binance.com:9443/ws") {
-    this.url = url
-  }
+  constructor(private readonly urls: string[] = BINANCE_WS_URLS) {}
 
-  connect() {
-    if (this.ws || this.isConnecting) return
-    this.isConnecting = true
-
-    try {
-      this.ws = new WebSocket(this.url)
-
-      this.ws.onopen = () => {
-        this.isConnecting = false
-        this.reconnectAttempts = 0
-        this.pendingStreams.forEach((sub) => {
-          this.ws!.send(JSON.stringify(sub.payload))
-        })
-      }
-
-      this.ws.onmessage = (event) => {
-        const data = JSON.parse(event.data as string) as Record<string, unknown>
-        this.notifySubscribers(data)
-      }
-
-      this.ws.onclose = () => {
-        this.ws = null
-        this.isConnecting = false
-        this.handleReconnect()
-      }
-
-      this.ws.onerror = () => {
-        // error handled via onclose
-      }
-    } catch {
-      this.isConnecting = false
-      this.handleReconnect()
-    }
-  }
-
-  disconnect() {
-    this.ws?.close()
-    this.ws = null
-    this.subscribers = []
-    this.pendingStreams = []
-    this.reconnectAttempts = 0
-  }
-
-  private handleReconnect() {
-    if (this.reconnectAttempts >= 5) return
-    this.reconnectAttempts++
-    setTimeout(() => this.connect(), 2000 * this.reconnectAttempts)
-  }
-
-  subscribeKline(symbol: string, interval: string, callback: (kline: OHLCV) => void) {
+  /**
+   * Berlangganan kline. `onReconnect` dipanggil setelah koneksi pulih, supaya
+   * pemanggil bisa mengambil ulang candle yang terlewat.
+   * @returns fungsi untuk berhenti berlangganan.
+   */
+  subscribeKline(
+    symbol: string,
+    interval: string,
+    onKline: KlineCallback,
+    onReconnect?: () => void
+  ): () => void {
     const stream = `${symbol.toLowerCase()}@kline_${interval}`
-    const payload = { method: "SUBSCRIBE", params: [stream], id: Date.now() }
+    const subscriber: Subscriber = { onKline, onReconnect }
+    const set = this.subscribers.get(stream) ?? new Set<Subscriber>()
+    set.add(subscriber)
+    this.subscribers.set(stream, set)
+    this.scheduleFlush()
 
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(payload))
-    } else {
-      this.pendingStreams.push({ stream, payload })
+    return () => {
+      set.delete(subscriber)
+      if (set.size === 0 && this.subscribers.get(stream) === set) {
+        this.subscribers.delete(stream)
+      }
+      this.scheduleFlush()
     }
-
-    this.subscribers.push({
-      event: "kline",
-      callback: (data) => {
-        const d = data as Record<string, unknown>
-        if (d["e"] !== "kline") return
-        if ((d["s"] as string) !== symbol.toUpperCase()) return
-        const k = d["k"] as Record<string, unknown>
-        if (k["i"] !== interval) return
-        callback({
-          time: k["t"] as number,
-          open: parseFloat(k["o"] as string),
-          high: parseFloat(k["h"] as string),
-          low: parseFloat(k["l"] as string),
-          close: parseFloat(k["c"] as string),
-          volume: parseFloat(k["v"] as string),
-        })
-      },
-    })
   }
 
-  private notifySubscribers(data: Record<string, unknown>) {
-    const e = data["e"]
-    let eventType: WSEvent | null = null
-    if (e === "kline") eventType = "kline"
-    else if (e === "trade") eventType = "trade"
-    else if (e === "depthUpdate") eventType = "depth"
+  private scheduleFlush() {
+    this.flushTimer ??= setTimeout(() => {
+      this.flushTimer = null
+      this.flush()
+    }, FLUSH_DELAY_MS)
+  }
 
-    if (!eventType) return
-    this.subscribers
-      .filter((sub) => sub.event === eventType)
-      .forEach((sub) => sub.callback(data))
+  /** Samakan stream di koneksi dengan daftar pelanggan saat ini. */
+  private flush() {
+    if (this.subscribers.size === 0) {
+      this.idleTimer ??= setTimeout(() => {
+        this.idleTimer = null
+        if (this.subscribers.size === 0) this.close()
+      }, IDLE_CLOSE_MS)
+    } else if (this.idleTimer) {
+      clearTimeout(this.idleTimer)
+      this.idleTimer = null
+    }
+
+    if (!this.ws) {
+      if (this.subscribers.size > 0 && !this.reconnectTimer) this.open()
+      return
+    }
+    if (this.ws.readyState !== WebSocket.OPEN) return
+
+    const removed = [...this.active].filter((s) => !this.subscribers.has(s))
+    const added = [...this.subscribers.keys()].filter(
+      (s) => !this.active.has(s)
+    )
+    this.send(this.ws, "UNSUBSCRIBE", removed)
+    this.send(this.ws, "SUBSCRIBE", added)
+    this.active = new Set(this.subscribers.keys())
+  }
+
+  private send(
+    ws: WebSocket,
+    method: "SUBSCRIBE" | "UNSUBSCRIBE",
+    params: string[]
+  ) {
+    if (params.length === 0) return
+    ws.send(JSON.stringify({ method, params, id: ++this.messageId }))
+  }
+
+  private open() {
+    let ws: WebSocket
+    try {
+      ws = new WebSocket(this.urls[this.urlIndex])
+    } catch {
+      this.scheduleReconnect()
+      return
+    }
+    this.ws = ws
+    let opened = false
+
+    // Semua handler dicek terhadap socket aktif: event telat dari socket lama
+    // tidak boleh menyentuh koneksi yang baru.
+    ws.onopen = () => {
+      if (this.ws !== ws) return
+      opened = true
+      this.attempts = 0
+      this.active.clear()
+      this.flush()
+      this.watchStale(ws)
+      if (this.hasConnected) {
+        for (const set of this.subscribers.values())
+          for (const s of set) s.onReconnect?.()
+      }
+      this.hasConnected = true
+    }
+    ws.onmessage = (event) => {
+      if (this.ws !== ws) return
+      this.watchStale(ws)
+      this.dispatch(JSON.parse(event.data as string) as KlineMessage)
+    }
+    ws.onclose = () => {
+      if (this.ws !== ws) return
+      this.detach()
+      // Host ini tidak pernah tersambung → coba host berikutnya.
+      if (!opened) this.urlIndex = (this.urlIndex + 1) % this.urls.length
+      this.scheduleReconnect()
+    }
+  }
+
+  private dispatch(msg: KlineMessage) {
+    if (msg.e !== "kline") return
+    const k = msg.k
+    const set = this.subscribers.get(`${msg.s.toLowerCase()}@kline_${k.i}`)
+    if (!set) return
+    const candle: OHLCV = {
+      time: k.t,
+      open: parseFloat(k.o),
+      high: parseFloat(k.h),
+      low: parseFloat(k.l),
+      close: parseFloat(k.c),
+      volume: parseFloat(k.v),
+      closed: k.x,
+    }
+    for (const s of set) s.onKline(candle)
+  }
+
+  private watchStale(ws: WebSocket) {
+    if (this.staleTimer) clearTimeout(this.staleTimer)
+    this.staleTimer = setTimeout(() => {
+      if (this.ws !== ws) return
+      this.detach()
+      ws.close()
+      this.scheduleReconnect()
+    }, STALE_MS)
+  }
+
+  private scheduleReconnect() {
+    if (this.subscribers.size === 0 || this.reconnectTimer) return
+    const delay = Math.min(1_000 * 2 ** this.attempts, MAX_RECONNECT_MS)
+    this.attempts++
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null
+      if (this.subscribers.size > 0 && !this.ws) this.open()
+    }, delay)
+  }
+
+  private detach() {
+    this.ws = null
+    this.active.clear()
+    if (this.staleTimer) clearTimeout(this.staleTimer)
+    this.staleTimer = null
+  }
+
+  private close() {
+    const ws = this.ws
+    this.detach()
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = null
+    this.attempts = 0
+    this.hasConnected = false
+    ws?.close()
   }
 }
 

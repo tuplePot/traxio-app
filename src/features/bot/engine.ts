@@ -11,6 +11,7 @@ import {
   tradesTable,
 } from "@/db/schema"
 import type { BotConfig, NewBotDecision, PaperPosition, SerokState } from "@/db/schema"
+import { fetchBinanceKlines } from "@/lib/binance"
 import { isLlmConfigured, LLM_MODEL } from "@/lib/llm"
 import { parseGoogleNewsXml } from "@/features/news/utils"
 import { sendTelegramAlert } from "@/features/telegram/alerts"
@@ -58,8 +59,11 @@ export async function fetchCandles(
   symbol: string,
   now = Date.now()
 ): Promise<CandleSeries> {
-  const url = `https://api.binance.com/api/v3/klines?symbol=${symbol}${QUOTE_ASSET}&interval=${CANDLE_INTERVAL}&limit=${CANDLE_LIMIT}`
-  const res = await fetch(url)
+  const res = await fetchBinanceKlines(
+    `${symbol}${QUOTE_ASSET}`,
+    CANDLE_INTERVAL,
+    CANDLE_LIMIT
+  )
   if (!res.ok) {
     throw new Error(
       res.status === 400
