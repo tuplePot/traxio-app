@@ -9,28 +9,27 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as RegisterRouteImport } from './routes/register'
-import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as RegisterRouteImport } from './routes/register'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
-import { Route as AppWatchlistRouteImport } from './routes/_app/watchlist'
-import { Route as AppSettingsRouteImport } from './routes/_app/settings'
-import { Route as AppGlossaryRouteImport } from './routes/_app/glossary'
-import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
-import { Route as AppBotRouteImport } from './routes/_app/bot'
-import { Route as AppAnalysisRouteImport } from './routes/_app/analysis'
 import { Route as AppAboutRouteImport } from './routes/_app/about'
+import { Route as AppAnalysisRouteImport } from './routes/_app/analysis'
+import { Route as AppBotRouteImport } from './routes/_app/bot'
+import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
+import { Route as AppGlossaryRouteImport } from './routes/_app/glossary'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppWatchlistRouteImport } from './routes/_app/watchlist'
 import { Route as AppTradesIndexRouteImport } from './routes/_app/trades/index'
-import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
-import { Route as ApiCronBotRouteImport } from './routes/api/cron/bot'
-import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as AppTradesCreateRouteImport } from './routes/_app/trades/create'
 import { Route as AppTradesTradeIdRouteImport } from './routes/_app/trades/$tradeId'
+import { Route as AppTradesCreateRouteImport } from './routes/_app/trades/create'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiCronBotRouteImport } from './routes/api/cron/bot'
+import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as AppTradesTradeIdEditRouteImport } from './routes/_app/trades/$tradeId.edit'
 
-const RegisterRoute = RegisterRouteImport.update({
-  id: '/register',
-  path: '/register',
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -38,8 +37,9 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppRoute = AppRouteImport.update({
-  id: '/_app',
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -47,29 +47,9 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppWatchlistRoute = AppWatchlistRouteImport.update({
-  id: '/watchlist',
-  path: '/watchlist',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppSettingsRoute = AppSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppGlossaryRoute = AppGlossaryRouteImport.update({
-  id: '/glossary',
-  path: '/glossary',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppDashboardRoute = AppDashboardRouteImport.update({
-  id: '/dashboard',
-  path: '/dashboard',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppBotRoute = AppBotRouteImport.update({
-  id: '/bot',
-  path: '/bot',
+const AppAboutRoute = AppAboutRouteImport.update({
+  id: '/about',
+  path: '/about',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAnalysisRoute = AppAnalysisRouteImport.update({
@@ -77,9 +57,29 @@ const AppAnalysisRoute = AppAnalysisRouteImport.update({
   path: '/analysis',
   getParentRoute: () => AppRoute,
 } as any)
-const AppAboutRoute = AppAboutRouteImport.update({
-  id: '/about',
-  path: '/about',
+const AppBotRoute = AppBotRouteImport.update({
+  id: '/bot',
+  path: '/bot',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDashboardRoute = AppDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGlossaryRoute = AppGlossaryRouteImport.update({
+  id: '/glossary',
+  path: '/glossary',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWatchlistRoute = AppWatchlistRouteImport.update({
+  id: '/watchlist',
+  path: '/watchlist',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTradesIndexRoute = AppTradesIndexRouteImport.update({
@@ -87,9 +87,19 @@ const AppTradesIndexRoute = AppTradesIndexRouteImport.update({
   path: '/trades/',
   getParentRoute: () => AppRoute,
 } as any)
-const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
-  id: '/api/telegram/webhook',
-  path: '/api/telegram/webhook',
+const AppTradesTradeIdRoute = AppTradesTradeIdRouteImport.update({
+  id: '/trades/$tradeId',
+  path: '/trades/$tradeId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTradesCreateRoute = AppTradesCreateRouteImport.update({
+  id: '/trades/create',
+  path: '/trades/create',
+  getParentRoute: () => AppRoute,
+} as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCronBotRoute = ApiCronBotRouteImport.update({
@@ -97,20 +107,10 @@ const ApiCronBotRoute = ApiCronBotRouteImport.update({
   path: '/api/cron/bot',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
-  id: '/api/auth/$',
-  path: '/api/auth/$',
+const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
+  id: '/api/telegram/webhook',
+  path: '/api/telegram/webhook',
   getParentRoute: () => rootRouteImport,
-} as any)
-const AppTradesCreateRoute = AppTradesCreateRouteImport.update({
-  id: '/trades/create',
-  path: '/trades/create',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppTradesTradeIdRoute = AppTradesTradeIdRouteImport.update({
-  id: '/trades/$tradeId',
-  path: '/trades/$tradeId',
-  getParentRoute: () => AppRoute,
 } as any)
 const AppTradesTradeIdEditRoute = AppTradesTradeIdEditRouteImport.update({
   id: '/edit',
@@ -249,11 +249,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/register': {
-      id: '/register'
-      path: '/register'
-      fullPath: '/register'
-      preLoaderRoute: typeof RegisterRouteImport
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -263,11 +263,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app': {
-      id: '/_app'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AppRouteImport
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -277,39 +277,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/watchlist': {
-      id: '/_app/watchlist'
-      path: '/watchlist'
-      fullPath: '/watchlist'
-      preLoaderRoute: typeof AppWatchlistRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/settings': {
-      id: '/_app/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof AppSettingsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/glossary': {
-      id: '/_app/glossary'
-      path: '/glossary'
-      fullPath: '/glossary'
-      preLoaderRoute: typeof AppGlossaryRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/dashboard': {
-      id: '/_app/dashboard'
-      path: '/dashboard'
-      fullPath: '/dashboard'
-      preLoaderRoute: typeof AppDashboardRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/bot': {
-      id: '/_app/bot'
-      path: '/bot'
-      fullPath: '/bot'
-      preLoaderRoute: typeof AppBotRouteImport
+    '/_app/about': {
+      id: '/_app/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AppAboutRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/analysis': {
@@ -319,11 +291,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAnalysisRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/about': {
-      id: '/_app/about'
-      path: '/about'
-      fullPath: '/about'
-      preLoaderRoute: typeof AppAboutRouteImport
+    '/_app/bot': {
+      id: '/_app/bot'
+      path: '/bot'
+      fullPath: '/bot'
+      preLoaderRoute: typeof AppBotRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/dashboard': {
+      id: '/_app/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/glossary': {
+      id: '/_app/glossary'
+      path: '/glossary'
+      fullPath: '/glossary'
+      preLoaderRoute: typeof AppGlossaryRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/watchlist': {
+      id: '/_app/watchlist'
+      path: '/watchlist'
+      fullPath: '/watchlist'
+      preLoaderRoute: typeof AppWatchlistRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/trades/': {
@@ -333,11 +333,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTradesIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/api/telegram/webhook': {
-      id: '/api/telegram/webhook'
-      path: '/api/telegram/webhook'
-      fullPath: '/api/telegram/webhook'
-      preLoaderRoute: typeof ApiTelegramWebhookRouteImport
+    '/_app/trades/$tradeId': {
+      id: '/_app/trades/$tradeId'
+      path: '/trades/$tradeId'
+      fullPath: '/trades/$tradeId'
+      preLoaderRoute: typeof AppTradesTradeIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/trades/create': {
+      id: '/_app/trades/create'
+      path: '/trades/create'
+      fullPath: '/trades/create'
+      preLoaderRoute: typeof AppTradesCreateRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/cron/bot': {
@@ -347,26 +361,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronBotRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/auth/$': {
-      id: '/api/auth/$'
-      path: '/api/auth/$'
-      fullPath: '/api/auth/$'
-      preLoaderRoute: typeof ApiAuthSplatRouteImport
+    '/api/telegram/webhook': {
+      id: '/api/telegram/webhook'
+      path: '/api/telegram/webhook'
+      fullPath: '/api/telegram/webhook'
+      preLoaderRoute: typeof ApiTelegramWebhookRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_app/trades/create': {
-      id: '/_app/trades/create'
-      path: '/trades/create'
-      fullPath: '/trades/create'
-      preLoaderRoute: typeof AppTradesCreateRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/trades/$tradeId': {
-      id: '/_app/trades/$tradeId'
-      path: '/trades/$tradeId'
-      fullPath: '/trades/$tradeId'
-      preLoaderRoute: typeof AppTradesTradeIdRouteImport
-      parentRoute: typeof AppRoute
     }
     '/_app/trades/$tradeId/edit': {
       id: '/_app/trades/$tradeId/edit'

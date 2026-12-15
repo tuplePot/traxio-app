@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { fetchBinanceKlines, parseKlines } from "@/lib/binance"
 import { wsManager } from "@/lib/websocket"
 import { generateMarketScore } from "@/features/market-analysis/scoring"
 import { calculateProbabilities } from "@/features/probability-engine"
@@ -8,6 +9,7 @@ import { ProbabilityPanel } from "@/features/probability-engine/components/Proba
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Clock } from "lucide-react"
+import { mergeCandle } from "@/utils/candles"
 import type { OHLCV, MarketScore, ProbabilityResult } from "@/types/trading"
 
 const SYMBOL = "BTCUSDT"
@@ -24,43 +26,23 @@ export function DashboardClient() {
   useEffect(() => {
     isMounted.current = true
 
-    fetch(
-      `https://api.binance.com/api/v3/klines?symbol=${SYMBOL}&interval=${INTERVAL}&limit=${LIMIT}`,
-    )
-      .then((r) => r.json())
-      .then((rows: unknown[][]) => {
-        if (!isMounted.current) return
-        const historical: OHLCV[] = rows.map((r) => ({
-          time: r[0] as number,
-          open: parseFloat(r[1] as string),
-          high: parseFloat(r[2] as string),
-          low: parseFloat(r[3] as string),
-          close: parseFloat(r[4] as string),
-          volume: parseFloat(r[5] as string),
-        }))
-        setCandles(historical)
-      })
-      .catch(console.error)
+    const loadHistory = () =>
+      fetchBinanceKlines(SYMBOL, INTERVAL, LIMIT)
+        .then((r) => r.json())
+        .then((rows: unknown) => {
+          if (isMounted.current) setCandles(parseKlines(rows))
+        })
+        .catch(console.error)
+    void loadHistory()
 
-    wsManager.connect()
-    wsManager.subscribeKline(SYMBOL, INTERVAL, (newCandle) => {
+    const unsubscribe = wsManager.subscribeKline(SYMBOL, INTERVAL, (newCandle) => {
       if (!isMounted.current) return
-      setCandles((prev) => {
-        const updated = [...prev]
-        const last = updated.length - 1
-        if (last >= 0 && updated[last].time === newCandle.time) {
-          updated[last] = newCandle
-        } else {
-          updated.push(newCandle)
-          if (updated.length > LIMIT) updated.shift()
-        }
-        return updated
-      })
-    })
+      setCandles((prev) => mergeCandle(prev, newCandle, LIMIT))
+    }, loadHistory)
 
     return () => {
       isMounted.current = false
-      wsManager.disconnect()
+      unsubscribe()
     }
   }, [])
 

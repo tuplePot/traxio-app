@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { getWatchlistData } from "@/server/watchlist-groups"
 import { WatchlistClient } from "@/features/watchlist/components/WatchlistClient"
+import { watchlistSearchSchema } from "@/features/watchlist/search"
 import { Typography } from "@/components/ui/typography"
 
 const watchlistQueryOptions = () => ({
@@ -10,6 +11,7 @@ const watchlistQueryOptions = () => ({
 })
 
 export const Route = createFileRoute("/_app/watchlist")({
+  validateSearch: watchlistSearchSchema,
   loader: ({ context: { queryClient } }) =>
     queryClient.ensureQueryData(watchlistQueryOptions()),
   component: WatchlistPage,

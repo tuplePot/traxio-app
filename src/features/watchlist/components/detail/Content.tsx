@@ -11,6 +11,7 @@ import { ChartTabContent } from "./ChartTabContent"
 interface ContentProps {
   activeItem: WatchlistItem
   interval: Interval
+  onIntervalChange: (interval: Interval) => void
   candleQuery: UseQueryResult<CandleResult>
   newsSource: NewsSourceId
 }
@@ -23,6 +24,7 @@ interface ContentProps {
 export function Content({
   activeItem,
   interval,
+  onIntervalChange,
   candleQuery,
   newsSource,
 }: ContentProps) {
@@ -32,6 +34,7 @@ export function Content({
         <ChartTabContent
           activeItem={activeItem}
           interval={interval}
+          onIntervalChange={onIntervalChange}
           candleQuery={candleQuery}
         />
       </TabsContent>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
@@ -14,35 +14,27 @@ import { useCandleStream } from "../../hooks/useCandleStream"
 import type { ActiveTab, Interval } from "../../types"
 import { TypeBadge } from "../TypeBadge"
 import { Content } from "./Content"
-import { IntervalSelector } from "./IntervalSelector"
 
 interface WatchlistDetailPanelProps {
   activeItem: WatchlistItem
-}
-
-const STOCK_TYPES = new Set(["stock", "fund", "dr", "bond"])
-
-function defaultInterval(item: WatchlistItem): Interval {
-  return item.symbolType && STOCK_TYPES.has(item.symbolType) ? "1d" : "1h"
+  activeTab: ActiveTab
+  onTabChange: (tab: ActiveTab) => void
+  interval: Interval
+  onIntervalChange: (interval: Interval) => void
 }
 
 export function WatchlistDetailPanel({
   activeItem,
+  activeTab,
+  onTabChange,
+  interval,
+  onIntervalChange,
 }: WatchlistDetailPanelProps) {
   const { settings } = useSettings()
-  const [interval, setInterval] = useState<Interval>(() =>
-    defaultInterval(activeItem)
-  )
-  const [activeTab, setActiveTab] = useState<ActiveTab>("chart")
   const [newsSource, setNewsSource] = useState<NewsSourceId>("google")
 
   const { candleQuery, candles, source, sourceSymbol, isRealtime, isIDR } =
     useCandleStream(activeItem, interval)
-
-  useEffect(() => {
-    setInterval(defaultInterval(activeItem))
-    setActiveTab("chart")
-  }, [activeItem.id])
 
   const lastCandle = candles.at(-1)
   const showsProxy =
@@ -55,7 +47,7 @@ export function WatchlistDetailPanel({
     <Card className="flex min-h-0 flex-1 flex-col">
       <Tabs
         value={activeTab}
-        onValueChange={(v) => setActiveTab(v as ActiveTab)}
+        onValueChange={(v) => onTabChange(v as ActiveTab)}
         className="flex min-h-0 flex-1 flex-col"
       >
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
@@ -134,11 +126,6 @@ export function WatchlistDetailPanel({
               />
             )}
 
-            {activeTab === "chart" && (
-              <div className="max-w-full overflow-x-auto">
-                <IntervalSelector value={interval} onChange={setInterval} />
-              </div>
-            )}
             <TabsList variant="line">
               <TabsTrigger value="chart">
                 <BarChart2 className="size-3" />
@@ -160,6 +147,7 @@ export function WatchlistDetailPanel({
           <Content
             activeItem={activeItem}
             interval={interval}
+            onIntervalChange={onIntervalChange}
             candleQuery={candleQuery}
             newsSource={newsSource}
           />
