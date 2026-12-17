@@ -4,9 +4,14 @@
  *                          (default 4 jam: 00:05, 04:05, ... UTC)
  *                          + polling perintah Telegram (kalau token diisi)
  *   bun run bot --once   → satu siklus untuk semua user aktif lalu keluar
+ *
+ * Worker juga menjalankan mesin PAPER TRADING (SL/TP/likuidasi/funding tiap
+ * 2 dtk + otomasi short). Matikan dengan PAPER_ENGINE=off, atau jalankan
+ * mesin itu saja dengan `bun run paper`.
  */
 import { getEnabledUserIds, runBotForUser } from "@/features/bot/engine"
 import { recordHeartbeat as heartbeat, runDueBots } from "@/features/bot/scheduler"
+import { startPaperEngine } from "@/features/paper/server/runner"
 import { startTelegramPolling } from "@/features/telegram/poller"
 import { isTelegramConfigured } from "@/lib/telegram"
 
@@ -50,6 +55,12 @@ async function main() {
     void startTelegramPolling()
   } else {
     log("TELEGRAM_BOT_TOKEN kosong — perintah Telegram tidak aktif.")
+  }
+
+  if (process.env.PAPER_ENGINE !== "off") {
+    startPaperEngine((m) => console.log(`[paper ${new Date().toISOString()}] ${m}`)).catch((e) =>
+      log(`mesin paper trading berhenti: ${e instanceof Error ? e.message : String(e)}`)
+    )
   }
 
   // Tick pendek (bukan tidur sampai jadwal) supaya perubahan interval dari

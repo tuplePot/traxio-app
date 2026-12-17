@@ -20,6 +20,7 @@ export type CandleSource =
   | "bybit"
   | "okx"
   | "gate"
+  | "bitget"
   | "coingecko"
   | "yahoo"
 

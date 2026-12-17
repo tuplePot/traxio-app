@@ -2,15 +2,17 @@ import {
   BarChart2,
   BookOpen,
   Bot,
+  FlaskConical,
   LayoutDashboard,
   Settings2,
   Star,
+  TrendingDown,
   TrendingUp,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 
 export interface NavItem {
-  to: "/dashboard" | "/trades" | "/watchlist" | "/analysis" | "/bot" | "/glossary" | "/settings"
+  to: "/dashboard" | "/trades" | "/watchlist" | "/analysis" | "/short" | "/paper" | "/bot" | "/glossary" | "/settings"
   label: string
   icon: LucideIcon
   /** Ditampilkan langsung di tab bar bawah (mobile); sisanya di menu "Lainnya". */
@@ -22,6 +24,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: "/trades", label: "Trades", icon: TrendingUp, primary: true },
   { to: "/watchlist", label: "Watchlist", icon: Star, primary: true },
   { to: "/analysis", label: "Analisis", icon: BarChart2, primary: true },
+  { to: "/short", label: "Short Selling", icon: TrendingDown },
+  { to: "/paper", label: "Paper Trading", icon: FlaskConical },
   { to: "/bot", label: "Bot", icon: Bot },
   { to: "/glossary", label: "Glosarium", icon: BookOpen },
 ]

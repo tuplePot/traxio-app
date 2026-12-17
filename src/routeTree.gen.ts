@@ -18,13 +18,16 @@ import { Route as AppAnalysisRouteImport } from './routes/_app/analysis'
 import { Route as AppBotRouteImport } from './routes/_app/bot'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
 import { Route as AppGlossaryRouteImport } from './routes/_app/glossary'
+import { Route as AppPaperRouteImport } from './routes/_app/paper'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppShortRouteImport } from './routes/_app/short'
 import { Route as AppWatchlistRouteImport } from './routes/_app/watchlist'
 import { Route as AppTradesIndexRouteImport } from './routes/_app/trades/index'
 import { Route as AppTradesTradeIdRouteImport } from './routes/_app/trades/$tradeId'
 import { Route as AppTradesCreateRouteImport } from './routes/_app/trades/create'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCronBotRouteImport } from './routes/api/cron/bot'
+import { Route as ApiCronPaperRouteImport } from './routes/api/cron/paper'
 import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as AppTradesTradeIdEditRouteImport } from './routes/_app/trades/$tradeId.edit'
 
@@ -72,9 +75,19 @@ const AppGlossaryRoute = AppGlossaryRouteImport.update({
   path: '/glossary',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPaperRoute = AppPaperRouteImport.update({
+  id: '/paper',
+  path: '/paper',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppShortRoute = AppShortRouteImport.update({
+  id: '/short',
+  path: '/short',
   getParentRoute: () => AppRoute,
 } as any)
 const AppWatchlistRoute = AppWatchlistRouteImport.update({
@@ -107,6 +120,11 @@ const ApiCronBotRoute = ApiCronBotRouteImport.update({
   path: '/api/cron/bot',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronPaperRoute = ApiCronPaperRouteImport.update({
+  id: '/api/cron/paper',
+  path: '/api/cron/paper',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
   id: '/api/telegram/webhook',
   path: '/api/telegram/webhook',
@@ -127,12 +145,15 @@ export interface FileRoutesByFullPath {
   '/bot': typeof AppBotRoute
   '/dashboard': typeof AppDashboardRoute
   '/glossary': typeof AppGlossaryRoute
+  '/paper': typeof AppPaperRoute
   '/settings': typeof AppSettingsRoute
+  '/short': typeof AppShortRoute
   '/watchlist': typeof AppWatchlistRoute
   '/trades/$tradeId': typeof AppTradesTradeIdRouteWithChildren
   '/trades/create': typeof AppTradesCreateRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/bot': typeof ApiCronBotRoute
+  '/api/cron/paper': typeof ApiCronPaperRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/trades/': typeof AppTradesIndexRoute
   '/trades/$tradeId/edit': typeof AppTradesTradeIdEditRoute
@@ -145,13 +166,16 @@ export interface FileRoutesByTo {
   '/bot': typeof AppBotRoute
   '/dashboard': typeof AppDashboardRoute
   '/glossary': typeof AppGlossaryRoute
+  '/paper': typeof AppPaperRoute
   '/settings': typeof AppSettingsRoute
+  '/short': typeof AppShortRoute
   '/watchlist': typeof AppWatchlistRoute
   '/': typeof AppIndexRoute
   '/trades/$tradeId': typeof AppTradesTradeIdRouteWithChildren
   '/trades/create': typeof AppTradesCreateRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/bot': typeof ApiCronBotRoute
+  '/api/cron/paper': typeof ApiCronPaperRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/trades': typeof AppTradesIndexRoute
   '/trades/$tradeId/edit': typeof AppTradesTradeIdEditRoute
@@ -166,13 +190,16 @@ export interface FileRoutesById {
   '/_app/bot': typeof AppBotRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/glossary': typeof AppGlossaryRoute
+  '/_app/paper': typeof AppPaperRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/short': typeof AppShortRoute
   '/_app/watchlist': typeof AppWatchlistRoute
   '/_app/': typeof AppIndexRoute
   '/_app/trades/$tradeId': typeof AppTradesTradeIdRouteWithChildren
   '/_app/trades/create': typeof AppTradesCreateRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/bot': typeof ApiCronBotRoute
+  '/api/cron/paper': typeof ApiCronPaperRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/_app/trades/': typeof AppTradesIndexRoute
   '/_app/trades/$tradeId/edit': typeof AppTradesTradeIdEditRoute
@@ -188,12 +215,15 @@ export interface FileRouteTypes {
     | '/bot'
     | '/dashboard'
     | '/glossary'
+    | '/paper'
     | '/settings'
+    | '/short'
     | '/watchlist'
     | '/trades/$tradeId'
     | '/trades/create'
     | '/api/auth/$'
     | '/api/cron/bot'
+    | '/api/cron/paper'
     | '/api/telegram/webhook'
     | '/trades/'
     | '/trades/$tradeId/edit'
@@ -206,13 +236,16 @@ export interface FileRouteTypes {
     | '/bot'
     | '/dashboard'
     | '/glossary'
+    | '/paper'
     | '/settings'
+    | '/short'
     | '/watchlist'
     | '/'
     | '/trades/$tradeId'
     | '/trades/create'
     | '/api/auth/$'
     | '/api/cron/bot'
+    | '/api/cron/paper'
     | '/api/telegram/webhook'
     | '/trades'
     | '/trades/$tradeId/edit'
@@ -226,13 +259,16 @@ export interface FileRouteTypes {
     | '/_app/bot'
     | '/_app/dashboard'
     | '/_app/glossary'
+    | '/_app/paper'
     | '/_app/settings'
+    | '/_app/short'
     | '/_app/watchlist'
     | '/_app/'
     | '/_app/trades/$tradeId'
     | '/_app/trades/create'
     | '/api/auth/$'
     | '/api/cron/bot'
+    | '/api/cron/paper'
     | '/api/telegram/webhook'
     | '/_app/trades/'
     | '/_app/trades/$tradeId/edit'
@@ -244,6 +280,7 @@ export interface RootRouteChildren {
   RegisterRoute: typeof RegisterRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCronBotRoute: typeof ApiCronBotRoute
+  ApiCronPaperRoute: typeof ApiCronPaperRoute
   ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
 }
 
@@ -312,11 +349,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGlossaryRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/paper': {
+      id: '/_app/paper'
+      path: '/paper'
+      fullPath: '/paper'
+      preLoaderRoute: typeof AppPaperRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings': {
       id: '/_app/settings'
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/short': {
+      id: '/_app/short'
+      path: '/short'
+      fullPath: '/short'
+      preLoaderRoute: typeof AppShortRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/watchlist': {
@@ -361,6 +412,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronBotRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/paper': {
+      id: '/api/cron/paper'
+      path: '/api/cron/paper'
+      fullPath: '/api/cron/paper'
+      preLoaderRoute: typeof ApiCronPaperRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/telegram/webhook': {
       id: '/api/telegram/webhook'
       path: '/api/telegram/webhook'
@@ -395,7 +453,9 @@ interface AppRouteChildren {
   AppBotRoute: typeof AppBotRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppGlossaryRoute: typeof AppGlossaryRoute
+  AppPaperRoute: typeof AppPaperRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppShortRoute: typeof AppShortRoute
   AppWatchlistRoute: typeof AppWatchlistRoute
   AppIndexRoute: typeof AppIndexRoute
   AppTradesTradeIdRoute: typeof AppTradesTradeIdRouteWithChildren
@@ -409,7 +469,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppBotRoute: AppBotRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppGlossaryRoute: AppGlossaryRoute,
+  AppPaperRoute: AppPaperRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppShortRoute: AppShortRoute,
   AppWatchlistRoute: AppWatchlistRoute,
   AppIndexRoute: AppIndexRoute,
   AppTradesTradeIdRoute: AppTradesTradeIdRouteWithChildren,
@@ -425,6 +487,7 @@ const rootRouteChildren: RootRouteChildren = {
   RegisterRoute: RegisterRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCronBotRoute: ApiCronBotRoute,
+  ApiCronPaperRoute: ApiCronPaperRoute,
   ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
 }
 export const routeTree = rootRouteImport

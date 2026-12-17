@@ -245,7 +245,10 @@ export function TradingViewChart({
     const bb = bollinger(bars)
     return {
       ma20: sma(bars, 20),
+      ema9: ema(bars, 9),
+      ema21: ema(bars, 21),
       ema50: ema(bars, 50),
+      ema200: ema(bars, 200),
       bbUpper: bb.upper,
       bbMiddle: bb.middle,
       bbLower: bb.lower,
@@ -667,7 +670,9 @@ export function TradingViewChart({
   const tone = change >= 0 ? "text-[#16c784]" : "text-[#ea3943]"
   const legendLines = [
     indicators.includes("ma20") && { label: "MA 20", color: INDICATOR_COLOR.ma20, value: valueAt(lines.ma20) },
-    indicators.includes("ema50") && { label: "EMA 50", color: INDICATOR_COLOR.ema50, value: valueAt(lines.ema50) },
+    ...(["ema9", "ema21", "ema50", "ema200"] as const).map(
+      (id) => indicators.includes(id) && { label: `EMA ${id.slice(3)}`, color: INDICATOR_COLOR[id], value: valueAt(lines[id]) }
+    ),
     indicators.includes("bb") && {
       label: "BB 20 2",
       color: INDICATOR_COLOR.bb,
