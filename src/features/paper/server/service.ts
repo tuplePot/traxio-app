@@ -309,7 +309,7 @@ export async function placeShortOrder(db: Db, market: MarketPort, userId: string
       if (limit && !limit.gt(0)) throw new PaperTradeError("PRICE", "Harga limit tidak valid")
       // Limit jual di bawah bid langsung terisi (marketable) → diperlakukan sebagai market.
       const marketable = !limit || limit.lte(quote.bid)
-      const refPrice = marketable ? d(quote.bid) : limit!
+      const refPrice = marketable ? d(quote.bid) : limit
 
       let qty: string
       if (input.qty) qty = input.qty
@@ -382,12 +382,12 @@ export async function placeShortOrder(db: Db, market: MarketPort, userId: string
 
       // Limit menunggu: cadangkan margin + fee maker.
       const q = d(qty)
-      const notional = limit!.mul(q)
+      const notional = limit.mul(q)
       const reserved = notional.div(leverage).plus(notional.mul(costs.makerFeeRate))
       if (reserved.gt(snap.available))
         throw new PaperTradeError("BALANCE", `Saldo tersedia tidak cukup untuk order limit: butuh ${str(reserved, 4)} USDT`)
       // Validasi sama seperti saat terisi nanti (qty, stop vs likuidasi, TP).
-      openShort({ spec, costs, price: limit!, qty, leverage, orderType: "LIMIT", stopLoss: input.stopLoss ?? null, takeProfits: exitPlan.takeProfits })
+      openShort({ spec, costs, price: limit, qty, leverage, orderType: "LIMIT", stopLoss: input.stopLoss ?? null, takeProfits: exitPlan.takeProfits })
       const [order] = await tx
         .insert(ptOrdersTable)
         .values({
@@ -397,7 +397,7 @@ export async function placeShortOrder(db: Db, market: MarketPort, userId: string
           interval: input.interval ?? null,
           type: "LIMIT",
           status: "PENDING",
-          price: str(limit!),
+          price: str(limit),
           qty: str(q),
           leverage,
           reservedMargin: str(reserved),
@@ -503,7 +503,7 @@ async function writeJournal(tx: Db, account: PtAccount, row: PtPosition, exitTim
   const [order] = await tx.select().from(ptOrdersTable).where(eq(ptOrdersTable.id, row.orderId))
   const stopAtEntry = order?.stopLoss ?? null
   const initialRisk = stopAtEntry ? d(stopAtEntry).minus(state.entryPrice).mul(state.initialQty) : null
-  const snap = (row.signalSnapshot ?? null) as Record<string, unknown> | null
+  const snap = (row.signalSnapshot ?? null)
   const plan = (snap?.plan ?? null) as { riskReward?: number } | null
   await tx
     .insert(ptTradesTable)
@@ -865,7 +865,7 @@ async function fillLimit(tx: Db, account: PtAccount, order: PtOrder, spec: Contr
     trailing: order.exitPlan.trailing,
     breakevenAfterTp1: order.exitPlan.breakevenAfterTp1,
   })
-  const snap = order.signalSnapshot as Record<string, unknown> | null
+  const snap = order.signalSnapshot
   const positionId = await insertPosition(
     tx,
     account,

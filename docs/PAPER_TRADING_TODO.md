@@ -1,6 +1,6 @@
 # Bitget short + paper trading: progress notes
 
-Branch: `feat/bitget-short-paper-trading` (nothing committed yet). Migration 0004 APPLIED to Neon on 2026-12-17 (11 pt_ tables).
+Branch: `feat/bitget-short-paper-trading` (pushed). Migration 0004 APPLIED to Neon on 2026-12-17 (11 pt_ tables).
 
 ## Done (tested)
 - `src/lib/bitget/`: REST client, WebSocket manager, parsers, rate limit and cache. 19 tests.
@@ -28,7 +28,8 @@ Branch: `feat/bitget-short-paper-trading` (nothing committed yet). Migration 000
   - Paper `Content.tsx`, `PaperBadge`, `EngineStatus`, `format.ts`, `hooks/usePaperOverview.ts`.
   - `src/components/charts/TimeSeriesChart.tsx`.
 
-## Remaining (the build is currently BROKEN until these exist)
+## Remaining
+The unfinished tabs currently show a ComingSoon placeholder (`src/components/empty-state/ComingSoon.tsx`); replace each stub file with the real tab. The build passes.
 1. `src/features/short/detail/ChartTabContent.tsx`:
    - Symbol input and timeframe toggle, using `getShortDetail`.
    - `TradingViewChart` markers: signals, CLOSE SHORT events, trade entries and exits.

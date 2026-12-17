@@ -26,7 +26,6 @@ import {
   setAutomationStatus,
   updateAutomationConfig,
 } from "@/features/paper/server/automation"
-import type { AutomationConfig } from "@/features/paper/server/automation"
 import { bitgetMarket } from "@/features/paper/server/market"
 import {
   cancelOrder,
@@ -77,7 +76,7 @@ const json = (v: unknown) => (v == null ? null : JSON.stringify(v))
 
 function publicPosition(p: Omit<PtPosition, "state"> & { state: unknown }) {
   const { signalSnapshot, state, ...rest } = p
-  return { ...rest, state: state as unknown as PositionState, signalSnapshot: json(signalSnapshot) }
+  return { ...rest, state: state as PositionState, signalSnapshot: json(signalSnapshot) }
 }
 function publicOrder(o: PtOrder) {
   const { signalSnapshot, ...rest } = o
@@ -371,7 +370,7 @@ export const updatePaperAutomation = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const userId = await requireUserId()
     if (data.leverage > data.maxLeverage) throw new Error("Leverage melebihi leverage maksimal")
-    await updateAutomationConfig(db, userId, data as AutomationConfig)
+    await updateAutomationConfig(db, userId, data)
     return { ok: true }
   })
 
@@ -482,9 +481,9 @@ export const runPaperBacktest = createServerFn({ method: "POST" })
           fromTime: main.from,
           toTime: main.to,
           strategyVersion: SHORT_STRATEGY_VERSION,
-          config: data as unknown as Record<string, unknown>,
+          config: data,
           summary: main.metrics as unknown as Record<string, unknown>,
-          result: result as unknown as Record<string, unknown>,
+          result: result,
           createdAt: now,
         })
         .returning({ id: ptBacktestsTable.id })

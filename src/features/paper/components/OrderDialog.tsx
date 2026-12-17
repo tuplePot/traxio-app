@@ -98,7 +98,6 @@ export function OrderDialog({ trigger, defaults = {} }: { trigger: ReactElement;
 
   useEffect(() => {
     if (open) reset(defaultsOf(defaults, String((settings?.riskPerTrade ?? 0.01) * 100), String(settings?.leverage ?? 1)))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const v = watch()

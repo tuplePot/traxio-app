@@ -4,7 +4,7 @@
  */
 import type { MarketInterval } from "@/types/market"
 import type { OHLCV } from "@/types/trading"
-import { mmrFor } from "@/lib/bitget/parse"
+import { mmrFor, bookImbalance  } from "@/lib/bitget/parse"
 import {
   getCandleRange,
   getFundingHistory,
@@ -16,7 +16,6 @@ import {
   getRecentCandles,
   getTickers,
 } from "@/lib/bitget/rest"
-import { bookImbalance } from "@/lib/bitget/parse"
 import type { BitgetInstrument } from "@/lib/bitget/types"
 import type { ContractSpec } from "../core/types"
 
@@ -38,18 +37,18 @@ export interface Quote {
 }
 
 export interface MarketPort {
-  spec(symbol: string): Promise<ContractSpec | null>
+  spec: (symbol: string) => Promise<ContractSpec | null>
   /** Status instrumen ("online" = boleh buka posisi). */
-  status(symbol: string): Promise<string | null>
-  quotes(): Promise<Map<string, Quote>>
+  status: (symbol: string) => Promise<string | null>
+  quotes: () => Promise<Map<string, Quote>>
   /** Candle CLOSE saja, naik. */
-  closedCandles(symbol: string, interval: MarketInterval, limit: number): Promise<OHLCV[]>
+  closedCandles: (symbol: string, interval: MarketInterval, limit: number) => Promise<OHLCV[]>
   /** Candle 1m CLOSE sejak `since` (untuk mengejar ketertinggalan setelah worker mati). */
-  minuteCandlesSince(symbol: string, since: number): Promise<OHLCV[]>
+  minuteCandlesSince: (symbol: string, since: number) => Promise<OHLCV[]>
   /** Funding yang sudah diselesaikan setelah `since`. */
-  fundingSince(symbol: string, since: number): Promise<{ time: number; rate: number }[]>
+  fundingSince: (symbol: string, since: number) => Promise<{ time: number; rate: number }[]>
   /** Funding saat ini, OI change, imbalance order book — untuk skor live. Boleh null. */
-  liveInputs(symbol: string): Promise<{ fundingRate: number | null; oiChangePct: number | null; bookImbalance: number | null }>
+  liveInputs: (symbol: string) => Promise<{ fundingRate: number | null; oiChangePct: number | null; bookImbalance: number | null }>
 }
 
 export function specFromInstrument(inst: BitgetInstrument, mmr: number | null): ContractSpec {

@@ -121,7 +121,7 @@ beforeAll(async () => {
   pg = new PGlite()
   const sqlText = readFileSync(join(process.cwd(), "drizzle", "0004_paper_trading.sql"), "utf8")
   for (const stmt of sqlText.split("--> statement-breakpoint")) if (stmt.trim()) await pg.exec(stmt)
-  db = drizzle({ client: pg, schema }) as unknown as Db
+  db = drizzle({ client: pg, schema })
 }, 60_000)
 
 afterAll(async () => {

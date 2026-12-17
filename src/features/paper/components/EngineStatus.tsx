@@ -22,11 +22,11 @@ export function EngineStatus() {
           }
         >
           {alive ? <Activity className="size-3 text-[#16c784]" /> : <AlertTriangle className="size-3" />}
-          {alive ? `Mesin aktif (${engine!.source === "WORKER" ? "worker" : "cron"})` : "Mesin tidak aktif"}
+          {alive ? `Mesin aktif (${engine.source === "WORKER" ? "worker" : "cron"})` : "Mesin tidak aktif"}
         </TooltipTrigger>
         <TooltipContent className="max-w-72">
           {alive
-            ? `Tick terakhir ${ago(engine!.lastTickAt, data.serverTime)} · feed ${engine!.marketFeed}${engine!.lastError ? ` · error: ${engine!.lastError}` : ""}`
+            ? `Tick terakhir ${ago(engine.lastTickAt, data.serverTime)} · feed ${engine.marketFeed}${engine.lastError ? ` · error: ${engine.lastError}` : ""}`
             : "Stop loss, take profit, likuidasi, funding, dan otomasi diproses oleh worker (`bun run bot` / `bun run paper`) atau cron /api/cron/paper. Saat mesin mati, posisi dikejar dari candle 1 menit begitu mesin hidup lagi."}
         </TooltipContent>
       </Tooltip>
