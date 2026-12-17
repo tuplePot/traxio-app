@@ -3,11 +3,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils"
 
 /** Container pill per grup tombol toolbar chart (gaya CoinMarketCap). */
-export const toolbarGroupClass = "gap-0.5 rounded-lg bg-muted p-0.5"
+export const toolbarGroupClass = "shrink-0 gap-0.5 rounded-lg bg-muted p-0.5"
 
 /** Item di dalam grup: muted saat idle, "terangkat" saat aktif. */
 export const toolbarItemClass =
-  "h-7 min-w-7 rounded-md px-2 text-xs font-semibold text-muted-foreground hover:bg-background/60 hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+  "h-7 min-w-7 pointer-coarse:h-9 pointer-coarse:min-w-9 rounded-md px-2 text-xs font-semibold text-muted-foreground hover:bg-background/60 hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
 
 interface ChartToolbarGroupProps {
   className?: string

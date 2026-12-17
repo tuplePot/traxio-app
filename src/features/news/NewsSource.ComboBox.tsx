@@ -26,7 +26,7 @@ export default function NewsSourceChoose({
       value={selected}
       onValueChange={(item) => item && onValueChange(item.value)}
     >
-      <ComboboxInput placeholder="Pilih sumber berita..." className="w-44" />
+      <ComboboxInput placeholder="Pilih sumber berita..." className="w-full sm:w-44" />
       <ComboboxContent>
         <ComboboxEmpty>Sumber tidak ditemukan.</ComboboxEmpty>
         <ComboboxList>

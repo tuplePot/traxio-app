@@ -65,8 +65,17 @@ function systemMode(): ResolvedMode {
     : "dark"
 }
 
+/** Matches the header surface so the phone status bar blends into it. */
+const STATUS_BAR_COLOR: Record<ResolvedMode, string> = {
+  dark: "#070b14",
+  light: "#ffffff",
+}
+
 function applyMode(resolved: ResolvedMode) {
   document.documentElement.classList.toggle("dark", resolved === "dark")
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", STATUS_BAR_COLOR[resolved])
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

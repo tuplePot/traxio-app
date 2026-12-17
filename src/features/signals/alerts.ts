@@ -1,7 +1,18 @@
-import type { Signal, SignalType } from "./types"
+import type { SignalStatus, TrackedSignal } from "./engine/types"
 
-/** Sinyal lebih tua dari ini tidak diberitahukan lagi (mis. laptop habis sleep). */
+/** Kejadian lebih tua dari ini tidak diberitahukan lagi (mis. laptop habis sleep). */
 const MAX_AGE_MS = 5 * 60_000
+
+/** Status yang layak diberitahukan. */
+const ALERT_STATUSES = new Set<SignalStatus>(["CONFIRMED", "TARGET_REACHED", "STOP_LOSS_REACHED", "CLOSED"])
+
+export interface AlertEvent {
+  key: string
+  signal: TrackedSignal
+  status: SignalStatus
+  /** Waktu kejadian diketahui (close candle). */
+  at: number
+}
 
 export interface AlertTracker {
   /** Simbol + timeframe + config. Ganti scope = mulai dari awal. */
@@ -9,33 +20,44 @@ export interface AlertTracker {
   seen: ReadonlySet<string>
 }
 
+function eventsOf(signals: TrackedSignal[], intervalMs: number): AlertEvent[] {
+  const out: AlertEvent[] = []
+  for (const s of signals)
+    for (const h of s.history) {
+      if (!ALERT_STATUSES.has(h.status)) continue
+      // Konfirmasi dicatat pada waktu close; perubahan lain pada waktu buka candle.
+      const at = h.status === "CONFIRMED" ? h.time : h.time + intervalMs
+      out.push({ key: `${s.id}:${h.status}`, signal: s, status: h.status, at })
+    }
+  return out
+}
+
 /**
- * Pilih sinyal yang baru terkonfirmasi sejak pemanggilan sebelumnya. Sinyal
- * histori saat chart pertama dibuka hanya dicatat, tidak diberitahukan.
+ * Pilih kejadian yang baru sejak pemanggilan sebelumnya: sinyal baru
+ * terkonfirmasi atau sinyal yang selesai. Histori saat chart pertama dibuka
+ * hanya dicatat, tidak diberitahukan.
  */
-export function collectNewSignals(
+export function collectNewEvents(
   previous: AlertTracker | null,
   scope: string,
-  signals: Signal[],
+  signals: TrackedSignal[],
   intervalMs: number,
   now: number
-): { tracker: AlertTracker; fresh: Signal[] } {
-  const tracker = { scope, seen: new Set(signals.map((s) => s.id)) }
+): { tracker: AlertTracker; fresh: AlertEvent[] } {
+  const events = eventsOf(signals, intervalMs)
+  const tracker = { scope, seen: new Set(events.map((e) => e.key)) }
   if (!previous || previous.scope !== scope) return { tracker, fresh: [] }
   return {
     tracker,
-    fresh: signals.filter(
-      (s) =>
-        !previous.seen.has(s.id) && now - (s.time + intervalMs) <= MAX_AGE_MS
-    ),
+    fresh: events.filter((e) => !previous.seen.has(e.key) && now - e.at <= MAX_AGE_MS),
   }
 }
 
-/** Dua nada: naik untuk BUY, turun untuk SELL. */
-export function playSignalSound(type: SignalType) {
+/** Dua nada: naik untuk BUY / target, turun untuk SELL / stop. */
+export function playSignalSound(up: boolean) {
   try {
     const ctx = new AudioContext()
-    const notes = type === "BUY" ? [660, 880] : [660, 440]
+    const notes = up ? [660, 880] : [660, 440]
     notes.forEach((frequency, i) => {
       const oscillator = ctx.createOscillator()
       const gain = ctx.createGain()

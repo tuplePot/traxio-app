@@ -4,6 +4,7 @@ import { useState } from "react"
 import { getTrade, updateTrade } from "@/server/trades"
 import { TradeForm } from "@/features/trades/components/TradeForm"
 import { ChevronLeft } from "lucide-react"
+import { PageHeader, backLinkClass } from "@/components/layout/PageHeader"
 import type { TradeInput } from "@/server/trades"
 
 function tradeQueryOptions(id: string) {
@@ -40,20 +41,21 @@ function EditTradePage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-3">
-        <Link
-          to="/trades/$tradeId"
-          params={{ tradeId }}
-          className="text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <ChevronLeft className="size-4" />
-        </Link>
-        <div>
-          <h1 className="text-lg font-semibold">Edit Trade</h1>
-          <p className="text-muted-foreground mt-0.5 font-mono text-sm">{trade.symbol}</p>
-        </div>
-      </div>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 md:gap-6">
+      <PageHeader
+        leading={
+          <Link
+            to="/trades/$tradeId"
+            params={{ tradeId }}
+            aria-label="Kembali ke detail trade"
+            className={backLinkClass}
+          >
+            <ChevronLeft />
+          </Link>
+        }
+        title="Edit Trade"
+        description={<span className="font-mono">{trade.symbol}</span>}
+      />
 
       <TradeForm
         defaultValues={{

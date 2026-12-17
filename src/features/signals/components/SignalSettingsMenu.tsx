@@ -5,25 +5,22 @@ import { CheckboxInput } from "@/components/inputs/CheckboxInput"
 import { SelectInput } from "@/components/inputs/SelectInput"
 import { TextInput } from "@/components/inputs/TextInput"
 import { Button } from "@/components/ui/button"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover"
+import { ResponsivePopover } from "@/components/overlays/ResponsivePopover"
 import { SelectItem } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Typography } from "@/components/ui/typography"
 import { cn } from "@/lib/utils"
 import { PRESETS, matchPreset } from "../engine/presets"
+import { ALL_STRATEGIES, STRATEGY_LABEL } from "../engine/strategies"
+import type { EngineConfig, PresetId } from "../engine/types"
 import {
   CONFIG_LIMITS,
   DEFAULT_SETTINGS,
   clampConfigValue,
+  toggleStrategy,
   updateSignalSettings,
 } from "../settings"
 import type { NumericConfigKey, SignalSettings } from "../settings"
-import type { PresetId } from "../types"
 
 const PRESET_ITEMS: { value: PresetId; label: string }[] = [
   { value: "conservative", label: "Conservative" },
@@ -32,51 +29,45 @@ const PRESET_ITEMS: { value: PresetId; label: string }[] = [
 ]
 const CUSTOM_ITEM = { value: "custom", label: "Custom" }
 
-/** Angka OOS 2024–2026 di 4H, docs/trading-signal-design.md bagian 3.5. */
 const PRESET_NOTE: Record<PresetId, string> = {
-  conservative:
-    "Paling sedikit sinyal, filter paling ketat. Uji 4H 2024–2026: rata-rata +0,53R per trade setelah biaya, belum signifikan secara statistik.",
-  balanced:
-    "Uji 4H 2024–2026: rata-rata +0,52R per trade setelah biaya, belum signifikan secara statistik.",
-  aggressive:
-    "Sinyal lebih dari 2× lebih sering, tapi kualitasnya lebih rendah. Uji 4H 2024–2026: rata-rata +0,17R per trade setelah biaya.",
+  conservative: "Filter paling ketat: timeframe konfirmasi & utama wajib searah, ruang ke level lawan ≥ 2R.",
+  balanced: "Bawaan. Hasil uji per strategi & timeframe ada di tab Signals.",
+  aggressive: "Filter longgar, sinyal lebih sering dengan kualitas lebih rendah.",
 }
 
-const CONFIG_FIELDS: { key: NumericConfigKey; label: string; step?: number }[] =
-  [
-    { key: "breakoutPeriod", label: "Breakout (candle)" },
-    { key: "minScore", label: "Skor minimal" },
-    { key: "minRvol", label: "Volume minimal (×)", step: 0.1 },
-    { key: "minEfficiency", label: "Efisiensi minimal", step: 0.05 },
-    { key: "cooldownBars", label: "Jeda setelah SELL" },
-    { key: "stopAtr", label: "Stop loss (ATR)", step: 0.5 },
-    { key: "trailAtr", label: "Trailing stop (ATR)", step: 0.5 },
-    { key: "emaFast", label: "EMA cepat" },
-    { key: "emaMid", label: "EMA menengah" },
-    { key: "emaSlow", label: "EMA lambat" },
-    { key: "rsiPeriod", label: "Periode RSI" },
-    { key: "atrPeriod", label: "Periode ATR" },
-    { key: "volumePeriod", label: "Periode volume" },
-    { key: "efficiencyPeriod", label: "Periode efisiensi" },
-    { key: "channelPeriod", label: "Periode kanal skor" },
-  ]
+const HTF_ITEMS: { value: EngineConfig["htfAlignment"]; label: string }[] = [
+  { value: "major", label: "Tren utama tidak berlawanan" },
+  { value: "both", label: "Konfirmasi & utama searah" },
+  { value: "none", label: "Abaikan (tidak disarankan)" },
+]
+
+const CONFIG_FIELDS: { key: NumericConfigKey; label: string; step: number }[] = [
+  { key: "minDirectionalScore", label: "Skor arah minimal", step: 1 },
+  { key: "minRoomR", label: "Ruang ke level (R)", step: 0.25 },
+  { key: "maxCostR", label: "Biaya maks. (R)", step: 0.05 },
+  { key: "minBreakoutRvol", label: "Volume breakout (×)", step: 0.1 },
+  { key: "minTrendEr", label: "Efisiensi tren min.", step: 0.05 },
+  { key: "maxExtensionAtr", label: "Jarak maks. ke EMA20 (ATR)", step: 0.5 },
+]
 
 type ToggleKey = {
   [K in keyof SignalSettings]: SignalSettings[K] extends boolean ? K : never
 }[keyof SignalSettings]
 
 const DISPLAY_TOGGLES: { key: ToggleKey; label: string }[] = [
-  { key: "showBuy", label: "Panah BUY" },
-  { key: "showSell", label: "Panah SELL" },
+  { key: "showLong", label: "Sinyal BUY" },
+  { key: "showShort", label: "SELL / peringatan bearish" },
+  { key: "showExits", label: "Hasil (TP / SL / keluar)" },
   { key: "showHistory", label: "Sinyal lama" },
-  { key: "showPreview", label: "Preview candle berjalan" },
-  { key: "showLevels", label: "Garis stop loss & target" },
-  { key: "showOnShortTimeframes", label: "Panah di timeframe 30M ke bawah" },
+  { key: "showPreview", label: "Sinyal developing (candle berjalan)" },
+  { key: "showLevels", label: "Zona entry, stop loss & target" },
+  { key: "showZones", label: "Support & resistance terdekat" },
 ]
 
 export function SignalSettingsMenu({ settings }: { settings: SignalSettings }) {
   const { config } = settings
   const preset = matchPreset(config)
+  const setConfig = (patch: Partial<EngineConfig>) => updateSignalSettings({ config: { ...config, ...patch } })
   const toggle = (key: ToggleKey, label: string) => (
     <CheckboxInput
       key={key}
@@ -87,136 +78,136 @@ export function SignalSettingsMenu({ settings }: { settings: SignalSettings }) {
   )
 
   return (
-    <Popover>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className={cn(toolbarItemClass, "px-2.5")}
+    <ResponsivePopover
+      title="Sinyal"
+      description="Strategi, tampilan, notifikasi, dan parameter. Analisis saja — tidak ada order yang dikirim."
+      popoverClassName="w-80"
+      trigger={
+        <Button variant="ghost" size="sm" aria-label="Pengaturan sinyal" className={cn(toolbarItemClass, "px-2.5")} />
+      }
+      triggerContent={
+        <>
+          <ArrowDownUp />
+          <span className="@max-4xl:sr-only">Signals</span>
+          <span
+            aria-hidden
+            className={cn("size-1.5 rounded-full", settings.enabled ? "bg-primary" : "bg-muted-foreground/40")}
           />
-        }
+        </>
+      }
+    >
+      {toggle("enabled", "Aktifkan sinyal")}
+
+      <SelectInput
+        label="Preset"
+        value={preset ?? CUSTOM_ITEM.value}
+        items={preset ? PRESET_ITEMS : [...PRESET_ITEMS, CUSTOM_ITEM]}
+        onValueChange={(value) => {
+          const next = PRESET_ITEMS.find((p) => p.value === value)
+          // Pilihan "analisis saja" & short dipertahankan saat ganti preset.
+          if (next)
+            setConfig({
+              ...PRESETS[next.value],
+              allowUnvalidated: config.allowUnvalidated,
+              allowShort: config.allowShort,
+            })
+        }}
+        description={preset ? PRESET_NOTE[preset] : "Parameter sudah diubah; hasil uji bawaan tidak berlaku untuk config ini."}
       >
-        <ArrowDownUp />
-        Signals
-        <span
-          className={cn(
-            "size-1.5 rounded-full",
-            settings.enabled ? "bg-primary" : "bg-muted-foreground/40"
-          )}
-        />
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="max-h-(--available-height) w-80 gap-3 overflow-y-auto p-3"
+        {PRESET_ITEMS.map((p) => (
+          <SelectItem key={p.value} value={p.value}>
+            {p.label}
+          </SelectItem>
+        ))}
+      </SelectInput>
+
+      <CheckboxInput
+        checkboxLabel="Tampilkan sinyal yang belum tervalidasi"
+        checked={config.allowUnvalidated}
+        onCheckedChange={(allowUnvalidated) => setConfig({ allowUnvalidated })}
+      />
+      <Typography variant="caption">
+        Ditandai * dan digambar redup. Strategi ini belum terbukti di data uji — hanya untuk analisis.
+      </Typography>
+      <CheckboxInput
+        checkboxLabel="Sinyal short di perpetual futures"
+        checked={config.allowShort}
+        onCheckedChange={(allowShort) => setConfig({ allowShort })}
+      />
+
+      <Separator />
+      <Typography size="xs" weight="semibold">
+        Tampilan
+      </Typography>
+      {DISPLAY_TOGGLES.map((t) => toggle(t.key, t.label))}
+
+      <Separator />
+      <Typography size="xs" weight="semibold">
+        Notifikasi
+      </Typography>
+      {toggle("notify", "Beri tahu saat sinyal terkonfirmasi atau selesai")}
+      {toggle("sound", "Bunyikan suara")}
+      <Typography variant="caption">Hanya untuk simbol dan timeframe yang sedang dibuka di tab Chart.</Typography>
+
+      <Separator />
+      <Typography size="xs" weight="semibold">
+        Perhitungan risiko
+      </Typography>
+      <NumberField
+        label="Nilai posisi"
+        value={settings.notional}
+        min={1}
+        max={1e12}
+        onCommit={(notional) => updateSignalSettings({ notional })}
+      />
+      <Typography variant="caption">
+        Fee, slippage & spread mengikuti pasar: crypto spot/perp, IDX (fee beli/jual berbeda), atau saham US.
+      </Typography>
+
+      <Separator />
+      <Typography size="xs" weight="semibold">
+        Parameter
+      </Typography>
+      <SelectInput
+        label="Timeframe besar"
+        value={config.htfAlignment}
+        items={HTF_ITEMS}
+        onValueChange={(value) => setConfig({ htfAlignment: value as EngineConfig["htfAlignment"] })}
       >
-        <PopoverTitle>Sinyal BUY / SELL</PopoverTitle>
-        {toggle("enabled", "Aktifkan sinyal")}
-
-        <SelectInput
-          label="Strategi"
-          value={preset ?? CUSTOM_ITEM.value}
-          items={preset ? PRESET_ITEMS : [...PRESET_ITEMS, CUSTOM_ITEM]}
-          onValueChange={(value) => {
-            const next = PRESET_ITEMS.find((p) => p.value === value)
-            if (next) updateSignalSettings({ config: PRESETS[next.value] })
-          }}
-          description={
-            preset
-              ? PRESET_NOTE[preset]
-              : "Parameter sudah Anda ubah, jadi hasil uji bawaan tidak berlaku."
-          }
-        >
-          {PRESET_ITEMS.map((p) => (
-            <SelectItem key={p.value} value={p.value}>
-              {p.label}
-            </SelectItem>
-          ))}
-        </SelectInput>
-
-        <Separator />
-        <Typography size="xs" weight="semibold">
-          Tampilan
-        </Typography>
-        {DISPLAY_TOGGLES.map((t) => toggle(t.key, t.label))}
-
-        <Separator />
-        <Typography size="xs" weight="semibold">
-          Notifikasi
-        </Typography>
-        {toggle("notify", "Beri tahu saat sinyal terkonfirmasi")}
-        {toggle("sound", "Bunyikan suara")}
-        <Typography variant="caption">
-          Hanya untuk simbol dan timeframe yang sedang dibuka di tab Chart.
-        </Typography>
-
-        <Separator />
-        <Typography size="xs" weight="semibold">
-          Perhitungan risiko
-        </Typography>
-        <div className="grid grid-cols-2 gap-2">
+        {HTF_ITEMS.map((h) => (
+          <SelectItem key={h.value} value={h.value}>
+            {h.label}
+          </SelectItem>
+        ))}
+      </SelectInput>
+      <div className="grid grid-cols-2 gap-2">
+        {CONFIG_FIELDS.map(({ key, label, step }) => (
           <NumberField
-            label="Nilai posisi"
-            value={settings.notional}
-            min={1}
-            max={1e12}
-            onCommit={(notional) => updateSignalSettings({ notional })}
+            key={key}
+            label={label}
+            value={config[key]}
+            min={CONFIG_LIMITS[key][0]}
+            max={CONFIG_LIMITS[key][1]}
+            step={step}
+            onCommit={(value) => setConfig({ [key]: clampConfigValue(key, value) })}
           />
-          <NumberField
-            label="Fee per sisi (%)"
-            value={settings.feePct}
-            min={0}
-            max={5}
-            step={0.01}
-            onCommit={(feePct) => updateSignalSettings({ feePct })}
-          />
-          <NumberField
-            label="Slippage per sisi (%)"
-            value={settings.slippagePct}
-            min={0}
-            max={5}
-            step={0.01}
-            onCommit={(slippagePct) => updateSignalSettings({ slippagePct })}
-          />
-        </div>
-
-        <Separator />
-        <Typography size="xs" weight="semibold">
-          Parameter strategi
-        </Typography>
+        ))}
+      </div>
+      <Typography size="xs" weight="semibold">
+        Strategi
+      </Typography>
+      {ALL_STRATEGIES.map((id) => (
         <CheckboxInput
-          checkboxLabel="Timeframe besar wajib searah"
-          checked={config.requireHtf}
-          onCheckedChange={(requireHtf) =>
-            updateSignalSettings({ config: { ...config, requireHtf } })
-          }
+          key={id}
+          checkboxLabel={STRATEGY_LABEL[id]}
+          checked={config.strategies.includes(id)}
+          onCheckedChange={(on) => updateSignalSettings({ config: toggleStrategy(config, id, on) })}
         />
-        <div className="grid grid-cols-2 gap-2">
-          {CONFIG_FIELDS.map(({ key, label, step }) => (
-            <NumberField
-              key={key}
-              label={label}
-              value={config[key]}
-              min={CONFIG_LIMITS[key][0]}
-              max={CONFIG_LIMITS[key][1]}
-              step={step}
-              onCommit={(value) =>
-                updateSignalSettings({
-                  config: { ...config, [key]: clampConfigValue(key, value) },
-                })
-              }
-            />
-          ))}
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => updateSignalSettings(DEFAULT_SETTINGS)}
-        >
-          Kembalikan ke bawaan
-        </Button>
-      </PopoverContent>
-    </Popover>
+      ))}
+      <Button variant="outline" size="sm" onClick={() => updateSignalSettings(DEFAULT_SETTINGS)}>
+        Kembalikan ke bawaan
+      </Button>
+    </ResponsivePopover>
   )
 }
 
@@ -230,14 +221,7 @@ interface NumberFieldProps {
 }
 
 /** Disimpan saat selesai mengetik, supaya angka setengah jadi tidak dihitung. */
-function NumberField({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onCommit,
-}: NumberFieldProps) {
+function NumberField({ label, value, min, max, step = 1, onCommit }: NumberFieldProps) {
   const [draft, setDraft] = useState(String(value))
   useEffect(() => setDraft(String(value)), [value])
 
@@ -255,6 +239,8 @@ function NumberField({
   return (
     <TextInput
       type="number"
+      inputMode="decimal"
+      enterKeyHint="done"
       label={label}
       value={draft}
       min={min}

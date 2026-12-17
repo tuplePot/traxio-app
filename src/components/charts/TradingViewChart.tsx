@@ -76,6 +76,9 @@ function toChartTime(ms: number): Time {
 /** Candle yang terlihat saat chart dibuka; histori lebih lama bisa di-scroll. */
 const INITIAL_BARS = 500
 
+/** Lebar chart di bawah ini: kartu sinyal ditambatkan ke bawah, bukan melayang di samping. */
+const NARROW_CHART_PX = 520
+
 const UP = "#16c784"
 const DOWN = "#ea3943"
 
@@ -218,6 +221,8 @@ export function TradingViewChart({
   const [atRealtime, setAtRealtime] = useState(true)
   const [hoveredMarker, setHoveredMarker] = useState<MarkerAnchor | null>(null)
   const [pinnedMarker, setPinnedMarker] = useState<MarkerAnchor | null>(null)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [drawingToolsOpen, setDrawingToolsOpen] = useState(false)
 
   const bars = useMemo<Bar[]>(() => {
     return data.map((d, i) => ({
@@ -277,6 +282,9 @@ export function TradingViewChart({
       ...theme,
       autoSize: true,
       crosshair: { mode: CrosshairMode.Normal },
+      // Sentuhan: geser horizontal = scroll chart, geser vertikal = scroll
+      // halaman (kecuali layar penuh, lihat efek di bawah). Pinch tetap zoom.
+      handleScroll: { vertTouchDrag: false },
       timeScale: {
         ...theme.timeScale,
         timeVisible: true,
@@ -361,6 +369,24 @@ export function TradingViewChart({
     }
     // Theme/grid changes are applied in place below; recreating would lose zoom.
   }, [])
+
+  // ── Layar penuh ────────────────────────────────────────────────────
+  useEffect(() => {
+    chartRef.current?.applyOptions({ handleScroll: { vertTouchDrag: fullscreen } })
+    if (!fullscreen) return
+    // Kartu glass memakai backdrop-filter, yang membuat `position: fixed`
+    // relatif ke kartu, bukan viewport — dinonaktifkan selama layar penuh.
+    const root = document.documentElement
+    root.dataset.chartFullscreen = ""
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullscreen(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => {
+      delete root.dataset.chartFullscreen
+      window.removeEventListener("keydown", onKey)
+    }
+  }, [fullscreen])
 
   useEffect(() => {
     chartRef.current?.applyOptions(themeOptions(resolvedMode, settings.grid))
@@ -539,7 +565,7 @@ export function TradingViewChart({
         price: l.price,
         color: levelColor(l.tone),
         lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
+        lineStyle: l.solid ? LineStyle.Solid : LineStyle.Dashed,
         axisLabelVisible: true,
         title: l.label,
       })
@@ -626,9 +652,18 @@ export function TradingViewChart({
   const activeMarker = pinnedMarker ?? hoveredMarker
   const markerCard = activeMarker && renderMarkerCard?.(activeMarker.id)
   const chartWidth = containerRef.current?.clientWidth ?? 0
+  const narrow = chartWidth > 0 && chartWidth < NARROW_CHART_PX
 
   return (
-    <div className="flex h-full min-h-[360px] w-full flex-col sm:min-h-[460px]">
+    <div
+      className={cn(
+        // @container: toolbar menyesuaikan lebar chart, bukan lebar layar.
+        "@container flex h-full w-full flex-col",
+        fullscreen
+          ? "fixed inset-0 z-50 bg-background pt-safe ps-safe pe-safe pb-safe"
+          : "min-h-[360px] sm:min-h-[460px]"
+      )}
+    >
       <ChartTopToolbar
         scaleMode={scaleMode}
         onScaleModeChange={setScaleMode}
@@ -646,6 +681,10 @@ export function TradingViewChart({
         timeframe={timeframe}
         onTimeframeChange={onTimeframeChange}
         extra={toolbarExtra}
+        fullscreen={fullscreen}
+        onFullscreenChange={setFullscreen}
+        drawingToolsOpen={drawingToolsOpen}
+        onDrawingToolsOpenChange={setDrawingToolsOpen}
       />
       {infoBar}
 
@@ -660,6 +699,8 @@ export function TradingViewChart({
           hasDrawings={history.present.length > 0}
           onClearDrawings={clearDrawings}
           onZoom={zoom}
+          // Mobile: lebar layar dipakai chart; tools muncul lewat tombol di toolbar.
+          className={drawingToolsOpen ? undefined : "max-sm:hidden"}
         />
 
         <div className="relative min-w-0 flex-1">
@@ -713,12 +754,20 @@ export function TradingViewChart({
           {markerCard && (
             <div
               className={cn(
-                "absolute top-2 z-20 max-h-[calc(100%-1rem)] w-72 max-w-[calc(100%-1rem)] overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10",
+                "absolute z-20 overflow-y-auto overscroll-contain rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10",
+                // Chart sempit: ditambatkan ke bawah selebar chart (seperti sheet).
+                narrow
+                  ? "inset-x-2 bottom-2 max-h-[60%]"
+                  : "top-2 max-h-[calc(100%-1rem)] w-72 max-w-[calc(100%-1rem)]",
                 !pinnedMarker && "pointer-events-none"
               )}
               // Di sisi seberang panah supaya candle-nya tetap terlihat.
               style={
-                activeMarker.x > chartWidth / 2 ? { left: 8 } : { right: 72 }
+                narrow
+                  ? undefined
+                  : activeMarker.x > chartWidth / 2
+                    ? { left: 8 }
+                    : { right: 72 }
               }
             >
               {pinnedMarker && (

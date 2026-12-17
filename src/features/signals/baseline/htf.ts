@@ -2,7 +2,7 @@ import { INTERVAL_MS } from "@/types/market"
 import type { MarketInterval } from "@/types/market"
 import type { OHLCV } from "@/types/trading"
 import { closedCount } from "@/utils/candles"
-import type { HtfPoint, HtfTrend, SignalConfig } from "../types"
+import type { HtfPoint, HtfTrend, SignalConfig } from "./types"
 import { EMPTY_AVERAGE, nextEma } from "./indicators"
 
 export const HIGHER_TIMEFRAME: Record<MarketInterval, MarketInterval | null> = {

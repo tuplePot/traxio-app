@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import Content from "@/features/settings/Content"
-import { Typography } from "@/components/ui/typography"
+import { PageHeader } from "@/components/layout/PageHeader"
 
 export const Route = createFileRoute("/_app/settings")({
   component: SettingsPage,
@@ -8,16 +8,11 @@ export const Route = createFileRoute("/_app/settings")({
 
 function SettingsPage() {
   return (
-    <div className="mx-auto max-w-full space-y-6">
-      <div>
-        <Typography variant="h1" className="mb-1">
-          Pengaturan
-        </Typography>
-        <Typography variant="muted">
-          Konfigurasi tampilan dan preferensi aplikasi
-        </Typography>
-      </div>
-
+    <div className="mx-auto max-w-5xl space-y-4 md:space-y-6">
+      <PageHeader
+        title="Pengaturan"
+        description="Konfigurasi tampilan dan preferensi aplikasi"
+      />
       <Content />
     </div>
   )

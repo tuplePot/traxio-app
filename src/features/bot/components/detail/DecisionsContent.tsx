@@ -1,5 +1,8 @@
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { ListChecks } from "lucide-react"
+import { ChevronDown, ListChecks } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -59,7 +62,7 @@ export default function DecisionsContent() {
       {data.map(({ run, decisions }) => (
         <Card key={run.id}>
           <CardHeader>
-            <CardTitle className="flex flex-wrap items-center gap-2 text-sm">
+            <CardTitle className="flex flex-wrap items-center gap-2 text-sm leading-snug">
               {formatDate(run.startedAt, { withTime: true })}
               <Badge variant="secondary">
                 {run.trigger === "SCHEDULE" ? "Terjadwal" : "Manual"}
@@ -73,11 +76,17 @@ export default function DecisionsContent() {
                 <Badge variant="outline">AI: {run.aiModel}</Badge>
               )}
             </CardTitle>
-            <CardDescription>{run.error ?? run.summary}</CardDescription>
+            <CardDescription className="break-words">{run.error ?? run.summary}</CardDescription>
           </CardHeader>
           {decisions.length > 0 && (
             <CardContent>
-              <Table>
+              {/* Mobile: kartu per simbol; detail kepatuhan bisa dibuka */}
+              <ul className="flex flex-col gap-3 md:hidden">
+                {sortDecisions(decisions).map((d) => (
+                  <DecisionCard key={d.id} decision={d} />
+                ))}
+              </ul>
+              <Table className="hidden md:table">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Tier</TableHead>
@@ -140,6 +149,77 @@ export default function DecisionsContent() {
           )}
         </Card>
       ))}
+    </div>
+  )
+}
+
+function DecisionCard({ decision: d }: { decision: BotDecision }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <li className="rounded-lg border bg-muted/20 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <TierBadge tier={d.tier} />
+          <Typography as="span" className="truncate font-mono text-sm font-semibold">
+            {d.symbol}
+          </Typography>
+        </div>
+        <DecisionBadge decision={d.decision} />
+      </div>
+
+      <dl className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2 text-xs">
+        <Stat label="Harga" value={formatPrice(d.price)} />
+        <Stat label="RSI" value={d.rsi?.toFixed(1) ?? "—"} />
+        <div className="min-w-0">
+          <dt className="text-[10px] tracking-widest text-muted-foreground uppercase">Tren 4H</dt>
+          <dd>
+            <TrendBadge trend={d.trend} />
+          </dd>
+        </div>
+        <Stat
+          className="col-span-3"
+          label="EMA20 / 50 / 200"
+          value={`${formatPrice(d.ema20)} / ${formatPrice(d.ema50)} / ${formatPrice(d.ema200)}`}
+        />
+      </dl>
+
+      <Typography variant="small" className="mt-3 leading-snug font-normal break-words">
+        {d.reason}
+      </Typography>
+      {d.aiReason && (
+        <Typography variant="caption" className="mt-1 break-words">
+          AI ({d.aiVerdict}, {d.aiConfidence}%): {d.aiReason}
+        </Typography>
+      )}
+
+      {d.compliance && (
+        <>
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+            className="-ms-2 mt-2 text-muted-foreground"
+          >
+            Cek kepatuhan
+            <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
+          </Button>
+          {open && (
+            <div className="mt-1">
+              <ComplianceList json={d.compliance} />
+            </div>
+          )}
+        </>
+      )}
+    </li>
+  )
+}
+
+function Stat({ label, value, className }: { label: string; value: string; className?: string }) {
+  return (
+    <div className={cn("min-w-0", className)}>
+      <dt className="text-[10px] tracking-widest text-muted-foreground uppercase">{label}</dt>
+      <dd className="font-mono font-medium tabular-nums break-all">{value}</dd>
     </div>
   )
 }

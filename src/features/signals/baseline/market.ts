@@ -1,4 +1,4 @@
-import type { Evaluation } from "../types"
+import type { Evaluation } from "./types"
 
 export interface MarketSummary {
   trend: "BULLISH" | "BEARISH" | "MIXED"

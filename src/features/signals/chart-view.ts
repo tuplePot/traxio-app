@@ -1,70 +1,120 @@
 import type { ChartLevel, ChartMarker } from "@/components/charts/chart-signals"
-import { buildRiskPlan } from "./engine/risk"
-import type { Evaluation, Signal } from "./types"
+import type { Evaluation } from "./engine/engine"
+import type { TrackedSignal } from "./engine/types"
+import { isTradable } from "./engine/validation"
+import { formatR } from "./format"
 import type { SignalSettings } from "./settings"
 
 export const PREVIEW_PREFIX = "preview:"
+export const EXIT_SUFFIX = ":exit"
 
 type VisibilitySettings = Pick<
   SignalSettings,
-  "showBuy" | "showSell" | "showHistory" | "showPreview"
+  "showLong" | "showShort" | "showExits" | "showHistory" | "showPreview"
 >
 
-/** Sinyal → panah, sesuai pilihan tampilan user. */
+/** Sinyal yang tidak pernah jadi trade: digambar redup. */
+const NEVER_FILLED = new Set(["INVALIDATED", "EXPIRED", "CANCELLED"])
+
+function entryLabel(s: TrackedSignal): string {
+  const c = s.score.classification
+  const base =
+    s.kind === "BEARISH_WARNING"
+      ? "⚠"
+      : s.side === 1
+        ? c === "STRONG_BUY" ? "STRONG BUY" : "BUY"
+        : c === "STRONG_SELL" ? "STRONG SELL" : "SELL"
+  const unvalidated = s.kind !== "BEARISH_WARNING" && !isTradable(s.validation)
+  return `${base}${unvalidated ? "*" : ""}${s.status === "DEVELOPING" ? "?" : ""}`
+}
+
+function toMarker(s: TrackedSignal): ChartMarker {
+  const developing = s.status === "DEVELOPING"
+  const warning = s.kind === "BEARISH_WARNING"
+  return {
+    id: developing ? `${PREVIEW_PREFIX}${s.id}` : s.id,
+    time: s.time,
+    direction: s.side === 1 ? "up" : "down",
+    label: entryLabel(s),
+    preview: developing,
+    shape: warning ? "square" : "arrow",
+    tone: warning ? "warn" : undefined,
+    muted: NEVER_FILLED.has(s.status) || (!warning && !isTradable(s.validation)),
+    strong: s.score.classification === "STRONG_BUY" || s.score.classification === "STRONG_SELL",
+  }
+}
+
+function exitMarker(s: TrackedSignal): ChartMarker | null {
+  const o = s.outcome
+  if (!o) return null
+  return {
+    id: `${s.id}${EXIT_SUFFIX}`,
+    time: o.exitTime,
+    // Keluar dari long digambar di atas candle, dari short di bawah.
+    direction: s.side === 1 ? "down" : "up",
+    label: formatR(o.netR, 1),
+    shape: "circle",
+    tone: o.netR >= 0 ? "up" : "down",
+  }
+}
+
+/** Sinyal → penanda chart, sesuai pilihan tampilan user. */
 export function buildMarkers(
-  signals: Signal[],
-  preview: Signal | null,
+  signals: TrackedSignal[],
+  preview: TrackedSignal | null,
   settings: VisibilitySettings
 ): ChartMarker[] {
-  const visible = (s: Signal) =>
-    s.type === "BUY" ? settings.showBuy : settings.showSell
-  const toMarker = (s: Signal): ChartMarker => ({
-    id: s.status === "PREVIEW" ? `${PREVIEW_PREFIX}${s.id}` : s.id,
-    time: s.time,
-    direction: s.type === "BUY" ? "up" : "down",
-    label:
-      s.status === "PREVIEW"
-        ? `${s.type}?`
-        : s.type === "BUY"
-          ? `BUY ${Math.round(s.score)}`
-          : "SELL",
-    preview: s.status === "PREVIEW",
-  })
+  const visible = (s: TrackedSignal) => (s.side === 1 ? settings.showLong : settings.showShort)
   const shown = signals.filter(visible)
-  const markers = (settings.showHistory ? shown : shown.slice(-1)).map(toMarker)
-  if (preview && settings.showPreview && visible(preview))
-    markers.push(toMarker(preview))
+  const picked = settings.showHistory ? shown : shown.slice(-1)
+  const markers: ChartMarker[] = []
+  for (const s of picked) {
+    markers.push(toMarker(s))
+    const exit = settings.showExits ? exitMarker(s) : null
+    if (exit) markers.push(exit)
+  }
+  if (preview && settings.showPreview && visible(preview)) markers.push(toMarker(preview))
   return markers
 }
 
-/** Garis entry, stop, dan target untuk BUY yang masih aktif. */
+/** Sinyal entry terakhir yang masih menunggu entry atau aktif. */
+export function openSignal(signals: TrackedSignal[]): TrackedSignal | null {
+  for (let i = signals.length - 1; i >= 0; i--) {
+    const s = signals[i]
+    if (s.kind !== "BEARISH_WARNING" && (s.status === "CONFIRMED" || s.status === "ACTIVE")) return s
+  }
+  return null
+}
+
+/** Garis rencana trade untuk sinyal terbuka + (opsional) support/resistance terdekat. */
 export function buildLevels(
+  open: TrackedSignal | null,
   evaluation: Evaluation | null,
-  entry: Signal | undefined,
-  costs: { feePct: number; slippagePct: number }
+  settings: Pick<SignalSettings, "showLevels" | "showZones">
 ): ChartLevel[] {
-  const open = evaluation?.open
-  if (!open) return []
-  const levels: ChartLevel[] = [
-    { price: open.entryPrice, label: "Entry", tone: "neutral" },
-    {
-      price: open.stop,
-      label: open.stop > open.initialStop ? "Trailing SL" : "SL",
-      tone: "down",
-    },
-  ]
-  const plan =
-    entry &&
-    buildRiskPlan({
-      price: open.entryPrice,
-      stopLoss: open.initialStop,
-      snapshot: entry.snapshot,
-      costs,
-    })
-  if (plan)
-    levels.push(
-      { price: plan.takeProfit1.price, label: "TP1", tone: "up" },
-      { price: plan.takeProfit2.price, label: "TP2", tone: "up" }
-    )
+  const levels: ChartLevel[] = []
+  const plan = open?.plan
+  if (settings.showLevels && open && plan) {
+    const up = open.side === 1 ? "up" : "down"
+    const down = open.side === 1 ? "down" : "up"
+    if (open.status === "CONFIRMED") {
+      levels.push(
+        { price: plan.entryHigh, label: "Zona entry", tone: "neutral" },
+        { price: plan.entryLow, label: "Zona entry", tone: "neutral" },
+        { price: plan.invalidation, label: "Invalidasi", tone: "warn" }
+      )
+    } else if (open.entry) {
+      levels.push({ price: open.entry.price, label: "Entry", tone: "neutral", solid: true })
+    }
+    const stop = open.stop ?? plan.stop
+    const trailed = open.side * (stop - plan.stop) > 0
+    levels.push({ price: stop, label: trailed ? "Trailing SL" : "SL", tone: down })
+    plan.targets.forEach((price, i) => levels.push({ price, label: `TP${i + 1}`, tone: up }))
+  }
+  if (settings.showZones && evaluation) {
+    const { support, resistance } = evaluation.structure
+    if (support) levels.push({ price: support.high, label: "Support", tone: "neutral", solid: true })
+    if (resistance) levels.push({ price: resistance.low, label: "Resistance", tone: "neutral", solid: true })
+  }
   return levels
 }

@@ -44,6 +44,9 @@ export function TradeForm({
           <TextInput
             label="SYMBOL"
             placeholder="BTCUSDT"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
             error={errors.symbol?.message}
             {...register("symbol")}
           />
@@ -68,6 +71,7 @@ export function TradeForm({
             label="ENTRY PRICE"
             type="number"
             step="any"
+            inputMode="decimal"
             placeholder="0.00"
             error={errors.entryPrice?.message}
             {...register("entryPrice", { valueAsNumber: true })}
@@ -77,6 +81,7 @@ export function TradeForm({
             label="EXIT PRICE (optional)"
             type="number"
             step="any"
+            inputMode="decimal"
             placeholder="0.00"
             error={errors.exitPrice?.message}
             {...register("exitPrice", {
@@ -89,6 +94,7 @@ export function TradeForm({
             label="STOP LOSS"
             type="number"
             step="any"
+            inputMode="decimal"
             placeholder="0.00"
             error={errors.stopLoss?.message}
             {...register("stopLoss", { valueAsNumber: true })}
@@ -98,6 +104,7 @@ export function TradeForm({
             label="TAKE PROFIT"
             type="number"
             step="any"
+            inputMode="decimal"
             placeholder="0.00"
             error={errors.takeProfit?.message}
             {...register("takeProfit", { valueAsNumber: true })}
@@ -163,8 +170,9 @@ export function TradeForm({
         </CardContent>
       </Card>
 
-      <div className="flex justify-end">
-        <Button type="submit" disabled={isSubmitting}>
+      {/* Mobile: bar simpan menempel di bawah area scroll, selalu terjangkau jempol. */}
+      <div className="sticky bottom-0 z-10 -mx-3 -mb-3 border-t bg-background/85 px-3 py-3 backdrop-blur-md sm:static sm:mx-0 sm:mb-0 sm:flex sm:justify-end sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+        <Button type="submit" disabled={isSubmitting} className="w-full sm:w-auto">
           {isSubmitting ? "Menyimpan..." : submitLabel}
         </Button>
       </div>

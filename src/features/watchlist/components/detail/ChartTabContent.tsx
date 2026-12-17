@@ -1,6 +1,6 @@
 import { TradingViewChart } from "@/components/charts/TradingViewChart"
 import { Button } from "@/components/ui/button"
-import type { WatchlistItem } from "@/db/schema/watchlist"
+import type { MarketSymbol } from "@/features/watchlist/market"
 import { useChartSignals } from "@/features/signals/hooks/useChartSignals"
 import { Loader2, RefreshCw } from "lucide-react"
 import type { UseQueryResult } from "@tanstack/react-query"
@@ -11,7 +11,7 @@ import { CHART_BARS, INTERVALS, INTERVAL_LABELS } from "../../constants"
 import type { Interval } from "../../types"
 
 interface ChartTabContentProps {
-  activeItem: WatchlistItem
+  activeItem: MarketSymbol
   interval: Interval
   onIntervalChange: (interval: Interval) => void
   candleQuery: UseQueryResult<CandleResult>
@@ -65,7 +65,7 @@ export function ChartTabContent({
         timeframe={interval}
         onTimeframeChange={(v) => onIntervalChange(v as Interval)}
         // reset drawing + zoom saat simbol / timeframe berganti
-        resetKey={`${activeItem.id}:${interval}`}
+        resetKey={`${activeItem.exchange}:${activeItem.symbol}:${interval}`}
         overlay={overlay}
       />
     </div>

@@ -1,119 +1,105 @@
 import { useMemo, useSyncExternalStore } from "react"
 import { z } from "zod"
 import { DEFAULT_PRESET, PRESETS } from "./engine/presets"
-import { DEFAULT_COSTS } from "./engine/risk"
-import type { SignalConfig } from "./types"
+import { ALL_STRATEGIES } from "./engine/strategies"
+import type { EngineConfig, StrategyId } from "./engine/types"
 
-/** Batas tiap parameter. Periode dibatasi supaya cukup dengan 1000 candle. */
+/** Batas parameter engine yang boleh diubah user. */
 export const CONFIG_LIMITS = {
-  breakoutPeriod: [5, 100],
-  channelPeriod: [5, 100],
-  emaFast: [2, 100],
-  emaMid: [3, 200],
-  emaSlow: [10, 300],
-  rsiPeriod: [2, 50],
-  atrPeriod: [2, 50],
-  volumePeriod: [2, 100],
-  efficiencyPeriod: [2, 100],
-  minRvol: [0, 5],
-  minEfficiency: [0, 0.9],
-  minScore: [0, 100],
-  stopAtr: [0.5, 10],
-  trailAtr: [0.5, 15],
-  cooldownBars: [0, 100],
-} as const satisfies Record<
-  Exclude<keyof SignalConfig, "requireHtf">,
-  readonly [number, number]
->
+  minDirectionalScore: [50, 90],
+  minBreakoutRvol: [0, 5],
+  minTrendEr: [0, 0.9],
+  maxExtensionAtr: [1, 10],
+  minRoomR: [0, 5],
+  maxCostR: [0.05, 1],
+} as const satisfies Partial<Record<keyof EngineConfig, readonly [number, number]>>
 
 export type NumericConfigKey = keyof typeof CONFIG_LIMITS
 
-const PERIOD_KEYS = new Set<NumericConfigKey>([
-  "breakoutPeriod",
-  "channelPeriod",
-  "emaFast",
-  "emaMid",
-  "emaSlow",
-  "rsiPeriod",
-  "atrPeriod",
-  "volumePeriod",
-  "efficiencyPeriod",
-  "cooldownBars",
-])
-
-/** Paksa nilai ke rentang yang aman; periode dibulatkan. */
 export function clampConfigValue(key: NumericConfigKey, value: number): number {
   const [min, max] = CONFIG_LIMITS[key]
-  const x = PERIOD_KEYS.has(key) ? Math.round(value) : value
-  return Math.min(max, Math.max(min, x))
+  return Math.min(max, Math.max(min, value))
 }
 
 export interface SignalSettings {
   enabled: boolean
-  showBuy: boolean
-  showSell: boolean
+  /** Entry long (BUY). */
+  showLong: boolean
+  /** Entry short (perp) & peringatan bearish (spot/saham). */
+  showShort: boolean
+  /** Penanda hasil: target, stop, keluar karena waktu. */
+  showExits: boolean
   /** false = hanya sinyal terakhir. */
   showHistory: boolean
+  /** Sinyal candle berjalan (DEVELOPING). */
   showPreview: boolean
-  /** Garis stop loss & target untuk BUY yang aktif. */
+  /** Zona entry, stop, TP1–3, dan invalidasi untuk sinyal yang masih terbuka. */
   showLevels: boolean
-  /** Tampilkan panah di timeframe ≤ 30M, yang rugi setelah biaya saat diuji. */
-  showOnShortTimeframes: boolean
+  /** Support & resistance terdekat. */
+  showZones: boolean
   notify: boolean
   sound: boolean
+  /** Nilai posisi untuk menghitung potensi rugi/untung. */
   notional: number
-  feePct: number
-  slippagePct: number
-  config: SignalConfig
+  config: EngineConfig
 }
 
 export const DEFAULT_SETTINGS: SignalSettings = {
   enabled: true,
-  showBuy: true,
-  showSell: true,
+  showLong: true,
+  showShort: true,
+  showExits: true,
   showHistory: true,
   showPreview: true,
   showLevels: true,
-  showOnShortTimeframes: false,
+  showZones: false,
   notify: true,
   sound: false,
   notional: 100,
-  ...DEFAULT_COSTS,
   config: PRESETS[DEFAULT_PRESET],
 }
 
 const flag = (key: keyof SignalSettings) =>
   z.boolean().catch(DEFAULT_SETTINGS[key] as boolean)
-const amount = (key: "notional" | "feePct" | "slippagePct", max: number) =>
-  z.number().min(0).max(max).catch(DEFAULT_SETTINGS[key])
 
 const settingsSchema = z.object({
   enabled: flag("enabled"),
-  showBuy: flag("showBuy"),
-  showSell: flag("showSell"),
+  showLong: flag("showLong"),
+  showShort: flag("showShort"),
+  showExits: flag("showExits"),
   showHistory: flag("showHistory"),
   showPreview: flag("showPreview"),
   showLevels: flag("showLevels"),
-  showOnShortTimeframes: flag("showOnShortTimeframes"),
+  showZones: flag("showZones"),
   notify: flag("notify"),
   sound: flag("sound"),
-  notional: amount("notional", 1e12),
-  feePct: amount("feePct", 5),
-  slippagePct: amount("slippagePct", 5),
+  notional: z.number().min(0).max(1e12).catch(DEFAULT_SETTINGS.notional),
   config: z.unknown().optional().transform(parseConfig),
 })
 
-function parseConfig(raw: unknown): SignalConfig {
+const HTF = new Set(["none", "major", "both"])
+
+/**
+ * Config tersimpan → config engine. Field rusak, tidak dikenal, atau dari
+ * engine versi lama (v1) diganti nilai preset bawaan per field.
+ */
+function parseConfig(raw: unknown): EngineConfig {
   const base = PRESETS[DEFAULT_PRESET]
-  if (typeof raw !== "object" || raw === null) return base
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return base
   const input = raw as Record<string, unknown>
-  const out = { ...base }
+  const out: EngineConfig = { ...base }
   for (const key of Object.keys(CONFIG_LIMITS) as NumericConfigKey[]) {
     const value = input[key]
-    if (typeof value === "number" && Number.isFinite(value))
-      out[key] = clampConfigValue(key, value)
+    if (typeof value === "number" && Number.isFinite(value)) out[key] = clampConfigValue(key, value)
   }
-  if (typeof input.requireHtf === "boolean") out.requireHtf = input.requireHtf
+  if (typeof input.htfAlignment === "string" && HTF.has(input.htfAlignment))
+    out.htfAlignment = input.htfAlignment as EngineConfig["htfAlignment"]
+  for (const key of ["validationGate", "allowUnvalidated", "allowShort"] as const)
+    if (typeof input[key] === "boolean") out[key] = input[key]
+  if (Array.isArray(input.strategies)) {
+    const picked = ALL_STRATEGIES.filter((s) => (input.strategies as unknown[]).includes(s))
+    out.strategies = picked.length > 0 ? picked : base.strategies
+  }
   return out
 }
 
@@ -126,6 +112,15 @@ export function parseSettings(raw: string | null): SignalSettings {
   } catch {
     return DEFAULT_SETTINGS
   }
+}
+
+export function toggleStrategy(config: EngineConfig, id: StrategyId, on: boolean): EngineConfig {
+  const set = new Set(config.strategies)
+  if (on) set.add(id)
+  else set.delete(id)
+  // Urutan tetap sama dengan ALL_STRATEGIES supaya config sama = referensi sama.
+  const strategies = ALL_STRATEGIES.filter((s) => set.has(s))
+  return { ...config, strategies: strategies.length ? strategies : config.strategies }
 }
 
 // ── Penyimpanan per perangkat (pola sama dengan notifications/preferences) ───

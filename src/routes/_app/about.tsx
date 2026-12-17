@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
+import { PageHeader } from "@/components/layout/PageHeader"
 
 export const Route = createFileRoute("/_app/about")({
   component: AboutPage,
@@ -123,14 +124,11 @@ const STACK_SUMMARY = [
 
 function AboutPage() {
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      {/* Hero */}
-      <div>
-        <h1 className="text-lg font-semibold">Tentang Traxio</h1>
-        <p className="text-muted-foreground mt-0.5 text-sm">
-          Daftar lengkap sumber data, library, dan layanan yang digunakan dalam aplikasi ini.
-        </p>
-      </div>
+    <div className="mx-auto max-w-4xl space-y-4 md:space-y-6">
+      <PageHeader
+        title="Tentang Traxio"
+        description="Daftar lengkap sumber data, library, dan layanan yang digunakan dalam aplikasi ini."
+      />
 
       {/* App Description */}
       <Card>
@@ -156,7 +154,7 @@ function AboutPage() {
             {STACK_SUMMARY.map((item, i) => (
               <div
                 key={item.label}
-                className={`flex items-center justify-between gap-4 px-5 py-3 text-sm ${
+                className={`flex items-center justify-between gap-4 px-4 py-3 text-sm sm:px-5 ${
                   i < STACK_SUMMARY.length - 2 || STACK_SUMMARY.length % 2 === 0
                     ? "border-b border-border/60"
                     : ""
@@ -205,7 +203,7 @@ function AboutPage() {
                         href={res.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mt-2.5 inline-flex items-center gap-1 text-[10px] font-medium text-primary hover:underline underline-offset-2"
+                        className="mt-2.5 inline-flex items-center gap-1 text-[10px] font-medium text-primary hover:underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:text-xs"
                       >
                         Dokumentasi
                         <ExternalLink className="size-2.5" />

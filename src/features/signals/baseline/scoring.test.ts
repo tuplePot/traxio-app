@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { OHLCV } from "@/types/trading"
-import type { IndicatorSnapshot } from "../types"
+import type { IndicatorSnapshot } from "./types"
 import { SCORE_WEIGHTS, classifyStrength, scoreDirection } from "./scoring"
 
 const candle: OHLCV = {

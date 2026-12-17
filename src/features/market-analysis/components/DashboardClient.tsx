@@ -60,7 +60,7 @@ export function DashboardClient() {
   return (
     <div className="grid h-full grid-cols-12 gap-4">
       {/* Chart */}
-      <div className="col-span-12 flex flex-col lg:col-span-9">
+      <div className="col-span-12 flex min-w-0 flex-col lg:col-span-8 2xl:col-span-9">
         <Card className="flex h-full flex-col">
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 border-b py-3">
             <div className="flex items-center gap-2">
@@ -81,7 +81,7 @@ export function DashboardClient() {
       </div>
 
       {/* Side panels */}
-      <div className="col-span-12 flex flex-col gap-4 lg:col-span-3">
+      <div className="col-span-12 flex min-w-0 flex-col gap-4 lg:col-span-4 2xl:col-span-3">
         <div className="flex-1">
           <ScorePanel score={score} />
         </div>

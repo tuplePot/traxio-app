@@ -4,7 +4,7 @@ import { wsManager } from "@/lib/websocket"
 import { fetchCandles } from "@/server/market-data"
 import { INTERVAL_MS } from "@/types/market"
 import type { CandleResult } from "@/types/market"
-import type { WatchlistItem } from "@/db/schema/watchlist"
+import type { MarketSymbol } from "@/features/watchlist/market"
 import { mergeCandle } from "@/utils/candles"
 import { LIMIT } from "../constants"
 import type { Interval } from "../types"
@@ -18,7 +18,7 @@ const INTRADAY = new Set<Interval>(["1m", "5m", "15m", "30m", "1h"])
  * Boleh dipakai beberapa kali bersamaan (mis. timeframe chart + timeframe besar).
  */
 export function useCandleStream(
-  activeItem: WatchlistItem,
+  activeItem: MarketSymbol,
   interval: Interval,
   { enabled = true }: { enabled?: boolean } = {}
 ) {

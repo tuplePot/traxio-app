@@ -5,7 +5,7 @@ import type {
   IndicatorSnapshot,
   OpenContext,
   SignalConfig,
-} from "../types"
+} from "./types"
 
 const HTF_LABEL: Record<HtfTrend, string> = {
   1: "naik",

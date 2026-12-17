@@ -1,60 +1,58 @@
 import { useEffect, useRef } from "react"
 import { deliverNotification } from "@/features/notifications/deliver"
 import { readWebNotificationPrefs } from "@/features/notifications/preferences"
-import { collectNewSignals, playSignalSound } from "../alerts"
-import type { AlertTracker } from "../alerts"
-import { formatSignalPrice } from "../format"
-import type { Signal } from "../types"
+import { collectNewEvents, playSignalSound } from "../alerts"
+import type { AlertEvent, AlertTracker } from "../alerts"
+import { KIND_LABEL, formatR, formatSignalPrice } from "../format"
+import type { TrackedSignal } from "../engine/types"
 
 interface UseSignalAlertsOptions {
   /** null = engine belum siap; jangan mencatat apa pun. */
   scope: string | null
   title: string
-  signals: Signal[]
+  signals: TrackedSignal[]
   intervalMs: number
   notify: boolean
   sound: boolean
 }
 
-function describe(s: Signal): string {
-  const price = formatSignalPrice(s.price)
-  if (s.type === "SELL")
-    return `Stop tersentuh di ${price}, sinyal keluar dari posisi BUY.`
-  const stop =
-    s.stopLoss === null ? "" : `, SL ${formatSignalPrice(s.stopLoss)}`
-  return `Harga ${price}, skor ${Math.round(s.score)}/100${stop}.`
+function describe(e: AlertEvent): { heading: string; body: string; up: boolean } {
+  const s = e.signal
+  const kind = KIND_LABEL[s.kind]
+  if (e.status === "CONFIRMED") {
+    const plan = s.plan
+    const levels = plan && s.kind !== "BEARISH_WARNING"
+      ? ` Zona ${formatSignalPrice(plan.entryLow)}–${formatSignalPrice(plan.entryHigh)}, SL ${formatSignalPrice(plan.stop)}.`
+      : ""
+    return {
+      heading: kind,
+      body: `Harga ${formatSignalPrice(s.price)}, skor ${Math.round(s.score.directional)}/100.${levels} Analisis, bukan saran.`,
+      up: s.side === 1,
+    }
+  }
+  const r = s.outcome ? ` (${formatR(s.outcome.netR)} setelah biaya)` : ""
+  const what = e.status === "TARGET_REACHED" ? "target tercapai" : e.status === "STOP_LOSS_REACHED" ? "stop tersentuh" : "ditutup batas waktu"
+  return { heading: `${kind} selesai`, body: `${kind}: ${what}${r}.`, up: (s.outcome?.netR ?? 0) >= 0 }
 }
 
-/** Toast / notifikasi browser / suara untuk sinyal yang baru terkonfirmasi. */
-export function useSignalAlerts({
-  scope,
-  title,
-  signals,
-  intervalMs,
-  notify,
-  sound,
-}: UseSignalAlertsOptions) {
+/** Toast / notifikasi browser / suara untuk kejadian sinyal yang baru. */
+export function useSignalAlerts({ scope, title, signals, intervalMs, notify, sound }: UseSignalAlertsOptions) {
   const tracker = useRef<AlertTracker | null>(null)
 
   useEffect(() => {
     if (scope === null) return
-    const { tracker: next, fresh } = collectNewSignals(
-      tracker.current,
-      scope,
-      signals,
-      intervalMs,
-      Date.now()
-    )
+    const { tracker: next, fresh } = collectNewEvents(tracker.current, scope, signals, intervalMs, Date.now())
     tracker.current = next
-    for (const s of fresh) {
-      if (sound) playSignalSound(s.type)
+    for (const e of fresh) {
+      const text = describe(e)
+      if (sound) playSignalSound(text.up)
       if (!notify) continue
       deliverNotification(
         {
-          id: `signal-${scope}-${s.id}`,
-          type: s.type === "BUY" ? "BUY" : "EXIT",
-          title: `${s.type} ${title}`,
-          body: describe(s),
+          id: `signal-${scope}-${e.key}`,
+          type: e.status === "CONFIRMED" && e.signal.kind === "LONG_ENTRY" ? "BUY" : e.status === "CONFIRMED" ? "INFO" : "EXIT",
+          title: `${text.heading} ${title}`,
+          body: text.body,
         },
         // Sinyal dihitung di tab ini, jadi server tidak mengirim push-nya.
         { ...readWebNotificationPrefs(), push: false },

@@ -2,6 +2,7 @@ import { useState } from "react"
 import { cn } from "@/lib/utils"
 import type { AnalysisResult } from "@/server/market-analysis"
 import { formatPrice } from "@/utils/currency"
+import { QuickWatchlistMenu } from "./QuickWatchlistMenu"
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -58,9 +59,18 @@ export function AnalysisCard({ item, currency, usdToIdr }: {
 
   return (
     <div
+      role="button"
+      tabIndex={0}
+      aria-expanded={expanded}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          setExpanded((v) => !v)
+        }
+      }}
       className={cn(
-        "rounded-xl border p-3 cursor-pointer transition-all",
-        "bg-card/60 hover:bg-card/80",
+        "min-w-0 rounded-xl border p-3 cursor-pointer transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "bg-card/60 hover:bg-card/80 active:bg-card/90",
         item.score >= 60 && "border-emerald-500/20",
         item.score < 42 && "border-red-500/20",
         item.score >= 42 && item.score < 60 && "border-border",
@@ -70,15 +80,19 @@ export function AnalysisCard({ item, currency, usdToIdr }: {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-mono text-sm font-bold">{item.symbol}</span>
+            <span className="font-mono text-sm font-bold break-all">{item.symbol}</span>
             <SignalBadge signal={item.signal} />
           </div>
           <p className="text-muted-foreground text-[11px] truncate">{item.name}</p>
         </div>
-        <div className="text-right shrink-0">
-          <p className="font-mono text-sm font-bold">{priceDisplay}</p>
+        <div className="ms-auto text-right shrink-0">
+          <p className="font-mono text-sm font-bold tabular-nums">{priceDisplay}</p>
           <Change value={item.change24h} />
         </div>
+        <QuickWatchlistMenu
+          symbol={{ symbol: item.symbol, exchange: item.exchange, name: item.name }}
+          className="-me-1.5 -mt-1"
+        />
       </div>
 
       <div className="mt-2.5">
@@ -94,7 +108,7 @@ export function AnalysisCard({ item, currency, usdToIdr }: {
           {item.reasons.map((r, i) => (
             <p key={i} className="text-[11px] leading-relaxed text-muted-foreground">{r}</p>
           ))}
-          <div className="mt-2 grid grid-cols-2 gap-2 text-[10px] text-muted-foreground">
+          <div className="mt-2 grid grid-cols-1 gap-1 text-[10px] text-muted-foreground min-[360px]:grid-cols-2 min-[360px]:gap-2">
             <span>SMA{item.maShortLabel}: <span className="text-foreground font-mono">{item.smaShort.toFixed(isIDR ? 0 : 4)}</span></span>
             <span>SMA{item.maLongLabel}: <span className="text-foreground font-mono">{item.smaLong.toFixed(isIDR ? 0 : 4)}</span></span>
             <span>MACD: <span className={cn("font-mono", item.macd > item.macdSignal ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")}>{item.macd.toFixed(4)}</span></span>

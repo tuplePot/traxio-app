@@ -30,6 +30,7 @@ interface ChartDrawingToolbarProps {
   hasDrawings: boolean
   onClearDrawings: () => void
   onZoom: (direction: "in" | "out") => void
+  className?: string
 }
 
 const TOOLS: { value: DrawingTool; label: string; icon: LucideIcon }[] = [
@@ -41,7 +42,7 @@ const TOOLS: { value: DrawingTool; label: string; icon: LucideIcon }[] = [
 ]
 
 const itemClass =
-  "size-8 min-w-8 rounded-md p-0 text-muted-foreground hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-primary [&_svg:not([class*='size-'])]:size-[18px]"
+  "size-8 min-w-8 pointer-coarse:size-10 pointer-coarse:min-w-10 rounded-md p-0 text-muted-foreground hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-primary [&_svg:not([class*='size-'])]:size-[18px]"
 
 /** Sidebar kiri: drawing tools + zoom + magnet/visibility (ala CoinMarketCap / TradingView). */
 export function ChartDrawingToolbar({
@@ -54,9 +55,15 @@ export function ChartDrawingToolbar({
   hasDrawings,
   onClearDrawings,
   onZoom,
+  className,
 }: ChartDrawingToolbarProps) {
   return (
-    <div className="flex w-10 shrink-0 flex-col items-center gap-1 overflow-y-auto border-e py-2">
+    <div
+      className={cn(
+        "flex w-10 shrink-0 flex-col items-center gap-1 overflow-y-auto overscroll-contain border-e py-2 pointer-coarse:w-12",
+        className
+      )}
+    >
       <ToggleGroup
         aria-label="Drawing tools"
         orientation="vertical"

@@ -1,90 +1,143 @@
-import type { IndicatorSnapshot } from "../types"
+import { roundToTick, sideCostPct } from "./profiles"
+import type { TickInfo } from "./profiles"
+import type { CostModel, Setup, Side, StructureSnapshot, TradePlan } from "./types"
 
-/** Biaya per sisi dalam persen (0.1 = 0,1%). Pajak belum termasuk. */
-export interface TradingCosts {
-  feePct: number
-  slippagePct: number
+/** Lebar zona entry di sekitar harga sinyal, dalam ATR. */
+export const ENTRY_ZONE_ATR = 0.3
+
+interface PlanInput {
+  setup: Setup
+  close: number
+  atr: number
+  structure: Pick<StructureSnapshot, "support" | "resistance">
+  costs: CostModel
+  tick: TickInfo
+  expiryBars: number
+  horizon: string
+  delayBars?: number
 }
 
-export const DEFAULT_COSTS: TradingCosts = { feePct: 0.1, slippagePct: 0.05 }
+const sideCosts = (costs: CostModel, d: Side, price: number, tick: number) => ({
+  entryPct: sideCostPct(costs, d === 1 ? "buy" : "sell", price, tick),
+  exitPct: sideCostPct(costs, d === 1 ? "sell" : "buy", price, tick),
+})
 
-const ENTRY_ZONE_ATR = 0.5
-const TP1_R = 1.5
-const TP2_R = 3
-/** Di atas ini biaya memakan terlalu banyak dari risiko per trade. */
-export const HIGH_COST_R = 0.25
-
-export interface TargetPlan {
-  price: number
-  /** Kelipatan risiko sebelum biaya. */
-  grossR: number
-  /** Risk-to-reward setelah biaya masuk & keluar. */
-  netRiskReward: number
-  potentialProfit: number
+/** Biaya bolak-balik dalam R untuk entry & exit di harga tertentu. */
+export function roundTripCostR(
+  costs: CostModel,
+  d: Side,
+  entry: number,
+  exit: number,
+  risk: number,
+  tick: number
+): number {
+  if (!(risk > 0)) return Infinity
+  const { entryPct, exitPct } = sideCosts(costs, d, entry, tick)
+  return ((entry * entryPct) / 100 + (exit * exitPct) / 100) / risk
 }
 
-export interface RiskPlan {
-  entryLow: number
-  entryHigh: number
-  stopLoss: number
-  /** Swing low terkonfirmasi di bawah harga; null kalau tidak ada. */
-  invalidation: number | null
-  /** Level referensi — strategi diuji dengan trailing stop, tanpa TP. */
-  takeProfit1: TargetPlan
-  takeProfit2: TargetPlan
-  potentialLoss: number
-  /** Biaya bolak-balik sebagai bagian dari risiko. */
-  costR: number
-  highCost: boolean
-}
+/**
+ * Rencana trade hipotetis dari sebuah setup: zona entry, stop, TP1–TP3, R:R
+ * setelah biaya, dan masa berlaku. null = tidak bisa dibuat rencana yang
+ * masuk akal (mis. stop di bawah nol) → engine mengembalikan WAIT.
+ */
+export function buildTradePlan({
+  setup,
+  close,
+  atr,
+  structure,
+  costs,
+  tick,
+  expiryBars,
+  horizon,
+  delayBars = 0,
+}: PlanInput): TradePlan | null {
+  const d = setup.side
+  const t = tick.size
+  const stop = roundToTick(setup.stop, t, d === 1 ? "down" : "up")
+  if (!(stop > 0) || d * (close - stop) <= 0) return null
 
-interface RiskInput {
-  price: number
-  stopLoss: number
-  snapshot: Pick<IndicatorSnapshot, "atr" | "swingLow">
-  costs?: TradingCosts
-  /** Nilai posisi dalam mata uang harga. */
-  notional?: number
-}
+  // Zona entry tidak boleh terlalu dekat stop: maksimal setengah jarak ke stop.
+  const half = Math.min(ENTRY_ZONE_ATR * atr, Math.abs(close - stop) / 2)
+  let entryLow = roundToTick(close - half, t, "down")
+  let entryHigh = roundToTick(close + half, t, "up")
+  if (d === 1) entryLow = Math.max(entryLow, stop + t)
+  else entryHigh = Math.min(entryHigh, stop - t)
+  const entry = (entryLow + entryHigh) / 2
+  const risk = d * (entry - stop)
+  if (!(risk > 0)) return null
 
-/** null kalau stop tidak masuk akal (mis. ATR lebih besar dari harga). */
-export function buildRiskPlan({
-  price,
-  stopLoss,
-  snapshot,
-  costs = DEFAULT_COSTS,
-  notional = 100,
-}: RiskInput): RiskPlan | null {
-  const risk = price - stopLoss
-  if (!(risk > 0) || !(stopLoss > 0) || !(notional > 0)) return null
-
-  const quantity = notional / price
-  const sideCost = (costs.feePct + costs.slippagePct) / 100
-  const costFor = (exit: number) => quantity * (price + exit) * sideCost
-  const potentialLoss = quantity * risk + costFor(stopLoss)
-
-  const target = (grossR: number): TargetPlan => {
-    const exit = price + grossR * risk
-    const potentialProfit = quantity * (exit - price) - costFor(exit)
-    return {
-      price: exit,
-      grossR,
-      netRiskReward: potentialProfit / potentialLoss,
-      potentialProfit,
+  const opposing = d === 1 ? structure.resistance : structure.support
+  const rs = [...setup.exit.targetsR]
+  while (rs.length < 3) rs.push((rs.at(-1) ?? 1) + 1)
+  const targets: number[] = []
+  const targetCapped: boolean[] = []
+  for (const r of rs.slice(0, 3)) {
+    let price = entry + d * r * risk
+    let capped = false
+    if (opposing) {
+      // Target di belakang zona lawan dipotong ke tepi zona.
+      const edge = d === 1 ? opposing.low : opposing.high
+      if (d * (edge - entry) > 0.5 * risk && d * (price - edge) > 0) {
+        price = edge - d * 0.1 * atr
+        capped = true
+      }
     }
+    targets.push(roundToTick(price, t, d === 1 ? "down" : "up"))
+    targetCapped.push(capped)
   }
 
-  const costR = (2 * price * sideCost) / risk
-  const { atr, swingLow } = snapshot
+  const costR = roundTripCostR(costs, d, entry, entry, risk, t)
+  const tp2 = targets[1]
+  const gross = d * (tp2 - entry)
+  const { entryPct, exitPct } = sideCosts(costs, d, entry, t)
+  const cost = (entry * entryPct) / 100 + (tp2 * exitPct) / 100
+  const netRewardRisk = (gross - cost) / (risk + (entry * entryPct) / 100 + (stop * exitPct) / 100)
+
   return {
-    entryLow: price,
-    entryHigh: price + ENTRY_ZONE_ATR * atr,
-    stopLoss,
-    invalidation: swingLow !== null && swingLow < price ? swingLow : null,
-    takeProfit1: target(TP1_R),
-    takeProfit2: target(TP2_R),
-    potentialLoss,
+    entryLow,
+    entryHigh,
+    stop,
+    targets,
+    targetCapped,
+    invalidation: roundToTick(setup.invalidation, t, "nearest"),
+    risk,
+    netRewardRisk,
     costR,
-    highCost: costR > HIGH_COST_R,
+    expiresAfterBars: expiryBars,
+    delayBars,
+    horizon,
+    tickSize: t,
+    tickSource: tick.source,
   }
+}
+
+export type RiskLevel = "LOW" | "MODERATE" | "HIGH" | "EXTREME"
+
+export const RISK_LABEL: Record<RiskLevel, string> = {
+  LOW: "Rendah",
+  MODERATE: "Sedang",
+  HIGH: "Tinggi",
+  EXTREME: "Sangat tinggi",
+}
+
+/**
+ * Tingkat risiko dari volatilitas, lebar stop (persen harga), biaya, dan
+ * konflik timeframe. Ini penilaian kualitatif, bukan ukuran statistik.
+ */
+export function riskLevel(input: {
+  volatility: "LOW" | "NORMAL" | "HIGH" | "EXTREME"
+  stopPct: number | null
+  costR: number | null
+  htfConflict: boolean
+  abnormal: boolean
+}): RiskLevel {
+  if (input.abnormal || input.volatility === "EXTREME") return "EXTREME"
+  let points = 0
+  if (input.volatility === "HIGH") points += 2
+  if (input.stopPct !== null && input.stopPct > 8) points += 2
+  else if (input.stopPct !== null && input.stopPct > 4) points += 1
+  if (input.costR !== null && input.costR > 0.2) points += 1
+  if (input.htfConflict) points += 1
+  return points >= 3 ? "HIGH" : points >= 1 ? "MODERATE" : "LOW"
 }

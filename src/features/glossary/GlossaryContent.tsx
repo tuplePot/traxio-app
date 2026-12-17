@@ -28,13 +28,21 @@ export function GlossaryContent() {
       <div className="flex flex-col gap-3">
         <TextInput
           type="search"
+          aria-label="Cari istilah"
+          enterKeyHint="search"
           placeholder="Cari istilah, misalnya RSI, MACD, stop-loss..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <div className="flex flex-wrap gap-2">
+        <div
+          role="group"
+          aria-label="Kategori istilah"
+          className="-mx-3 flex scrollbar-none gap-2 overflow-x-auto px-3 sm:mx-0 sm:flex-wrap sm:px-0"
+        >
           <Button
             size="sm"
+            className="shrink-0"
+            aria-pressed={category === "all"}
             variant={category === "all" ? "default" : "outline"}
             onClick={() => setCategory("all")}
           >
@@ -44,6 +52,8 @@ export function GlossaryContent() {
             <Button
               key={c}
               size="sm"
+              className="shrink-0"
+              aria-pressed={category === c}
               variant={category === c ? "default" : "outline"}
               onClick={() => setCategory(c)}
             >

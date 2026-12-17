@@ -27,3 +27,6 @@ todos.json
 *.pem
 *.key
 .vercel
+
+# cache data riset sinyal (scripts/signals)
+.cache/

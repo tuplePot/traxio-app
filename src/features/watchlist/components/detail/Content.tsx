@@ -1,15 +1,16 @@
 import type { UseQueryResult } from "@tanstack/react-query"
 import { TabsContent } from "@/components/ui/tabs"
-import type { WatchlistItem } from "@/db/schema/watchlist"
+import type { MarketSymbol } from "@/features/watchlist/market"
 import type { NewsSourceId } from "@/features/news/constants"
 import { NewsPanel } from "@/features/news/NewsPanel"
 import type { CandleResult } from "@/types/market"
 import type { Interval } from "../../types"
 import { AnalysisTabContent } from "./AnalysisTabContent"
 import { ChartTabContent } from "./ChartTabContent"
+import { SignalsTabContent } from "./SignalsTabContent"
 
 interface ContentProps {
-  activeItem: WatchlistItem
+  activeItem: MarketSymbol
   interval: Interval
   onIntervalChange: (interval: Interval) => void
   candleQuery: UseQueryResult<CandleResult>
@@ -43,6 +44,9 @@ export function Content({
       </TabsContent>
       <TabsContent value="analysis" className="h-full overflow-y-auto">
         <AnalysisTabContent activeItem={activeItem} />
+      </TabsContent>
+      <TabsContent value="signals" className="h-full overflow-y-auto">
+        <SignalsTabContent activeItem={activeItem} />
       </TabsContent>
     </>
   )

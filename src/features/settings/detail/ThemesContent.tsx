@@ -7,6 +7,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
 import { COLOR_MODES, THEMES, useTheme } from "@/lib/theme-context"
 import type { ColorMode } from "@/lib/theme-context"
 
@@ -18,10 +19,10 @@ const MODE_ICONS: Record<ColorMode, typeof Sun> = {
 
 function optionClass(selected: boolean) {
   return cn(
-    "relative flex flex-col items-center gap-2 rounded-xl border p-4 transition-all",
+    "relative h-auto flex-col items-center gap-2 rounded-xl p-3 whitespace-normal sm:p-4 pointer-coarse:h-auto pointer-coarse:p-3",
     selected
-      ? "border-primary bg-primary/10"
-      : "border-border hover:border-foreground/30 hover:bg-muted/40"
+      ? "border-primary bg-primary/10 hover:bg-primary/15 dark:border-primary dark:bg-primary/10"
+      : "hover:border-foreground/30 hover:bg-muted/40"
   )
 }
 
@@ -50,15 +51,17 @@ export default function ThemesContent() {
             {COLOR_MODES.map((m) => {
               const Icon = MODE_ICONS[m.id]
               return (
-                <button
+                <Button
                   key={m.id}
+                  variant="outline"
+                  aria-pressed={mode === m.id}
                   onClick={() => setMode(m.id)}
                   className={optionClass(mode === m.id)}
                 >
                   {mode === m.id && <SelectedMark />}
                   <Icon className="size-6" />
                   <span className="text-sm font-semibold">{m.label}</span>
-                </button>
+                </Button>
               )
             })}
           </div>
@@ -76,8 +79,10 @@ export default function ThemesContent() {
         <CardContent>
           <div className="grid grid-cols-3 gap-3">
             {THEMES.map((t) => (
-              <button
+              <Button
                 key={t.id}
+                variant="outline"
+                aria-pressed={theme === t.id}
                 onClick={() => setTheme(t.id)}
                 className={optionClass(theme === t.id)}
               >
@@ -87,7 +92,7 @@ export default function ThemesContent() {
                   style={{ backgroundColor: t.swatch }}
                 />
                 <span className="text-sm font-semibold">{t.label}</span>
-              </button>
+              </Button>
             ))}
           </div>
         </CardContent>

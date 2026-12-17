@@ -1,102 +1,188 @@
 import { describe, expect, it } from "vitest"
-import {
-  calculateATR,
-  calculateEMA,
-  calculateMACD,
-  calculateRSI,
-} from "@/utils/indicators"
 import type { OHLCV } from "@/types/trading"
-import type { IndicatorSnapshot } from "../types"
-import { INITIAL_INDICATORS, nextIndicators, warmupBars } from "./indicators"
-import { PRESETS } from "./presets"
-import { syntheticCandles } from "./test-data"
+import { syntheticCandles } from "../baseline/test-data"
+import { DEFAULT_INDICATOR_PARAMS, initIndicators, pushIndicators } from "./indicators"
+import { ema, pushSmooth, rma } from "./primitives"
 
-const config = PRESETS.balanced
+/**
+ * Indikator inkremental dibandingkan dengan implementasi referensi batch yang
+ * ditulis terpisah (definisi klasik / TradingView: EMA & RMA diawali SMA,
+ * stdev populasi, Donchian & rata-rata volume dari candle SEBELUMNYA).
+ */
 
-function runAll(candles: OHLCV[]): IndicatorSnapshot[] {
-  let state = INITIAL_INDICATORS
-  return candles.map((c) => {
-    const next = nextIndicators(state, c, config)
-    state = next.state
-    return next.snapshot
+const candles = syntheticCandles(1500, 3_600_000, 11).map((c) => ({ ...c, volume: c.volume * 1000 }))
+const snaps = (() => {
+  const st = initIndicators()
+  return candles.map((c) => pushIndicators(st, c))
+})()
+
+function refSmooth(xs: number[], period: number, alpha: number): number[] {
+  const out: number[] = []
+  let v = NaN
+  let sum = 0
+  xs.forEach((x, i) => {
+    if (i < period - 1) sum += x
+    else if (i === period - 1) v = (sum + x) / period
+    else v = v + alpha * (x - v)
+    out.push(i < period - 1 ? NaN : v)
   })
+  return out
+}
+const refEma = (xs: number[], n: number) => refSmooth(xs, n, 2 / (n + 1))
+const refRma = (xs: number[], n: number) => refSmooth(xs, n, 1 / n)
+
+function close(a: number, b: number, tol = 1e-9) {
+  if (Number.isNaN(b)) return expect(a).toBeNaN()
+  expect(Math.abs(a - b)).toBeLessThanOrEqual(tol * Math.max(1, Math.abs(b)))
 }
 
-const flat = (time: number, patch: Partial<OHLCV> = {}): OHLCV => ({
-  time,
-  open: 10,
-  high: 11,
-  low: 9,
-  close: 10,
-  volume: 100,
-  ...patch,
-})
+const closes = candles.map((c) => c.close)
+const tr = candles.map((c, i) =>
+  i === 0
+    ? c.high - c.low
+    : Math.max(c.high - c.low, Math.abs(c.high - candles[i - 1].close), Math.abs(c.low - candles[i - 1].close))
+)
 
-describe("nextIndicators", () => {
-  const candles = syntheticCandles(600, 1)
-  const closes = candles.map((c) => c.close)
-  const snaps = runAll(candles)
-
-  it("sama dengan perhitungan batch untuk EMA, RSI, ATR, MACD", () => {
-    const batch = {
-      emaFast: calculateEMA(closes, 20),
-      emaSlow: calculateEMA(closes, 200),
-      rsi: calculateRSI(closes, 14),
-      atr: calculateATR(candles, 14),
-      macdHist: calculateMACD(closes).histogram,
-    }
-    for (const i of [250, 251, 400, 599])
-      for (const key of Object.keys(batch) as (keyof typeof batch)[])
-        expect(snaps[i][key]).toBeCloseTo(batch[key][i], 8)
+describe("primitives", () => {
+  it("EMA & RMA diawali SMA", () => {
+    const e = ema(3)
+    const r = rma(3)
+    const xs = [1, 2, 3, 4, 5]
+    const outE = xs.map((x) => pushSmooth(e, x))
+    const outR = xs.map((x) => pushSmooth(r, x))
+    expect(outE.slice(0, 2).every(Number.isNaN)).toBe(true)
+    expect(outE[2]).toBe(2)
+    expect(outE[3]).toBe(3)
+    expect(outR[3]).toBeCloseTo(2 + (4 - 2) / 3, 12)
   })
 
-  it("breakout, kanal, dan rata-rata volume tidak memasukkan candle ini", () => {
-    const list = Array.from({ length: 60 }, (_, i) => flat(i))
-    const last = runAll([...list, flat(60, { high: 99, low: 1, volume: 300 })])
-    expect(last[60]).toMatchObject({
-      breakoutHigh: 11,
-      channelHigh: 11,
-      channelLow: 9,
-      rvol: 3,
+  it("nilai non-finite diabaikan", () => {
+    const e = ema(2)
+    pushSmooth(e, 1)
+    pushSmooth(e, NaN)
+    expect(pushSmooth(e, 3)).toBe(2)
+  })
+})
+
+describe("indikator vs referensi", () => {
+  it("EMA 20/50/200", () => {
+    const [f, m, s] = [refEma(closes, 20), refEma(closes, 50), refEma(closes, 200)]
+    snaps.forEach((x, i) => {
+      close(x.emaFast, f[i])
+      close(x.emaMid, m[i])
+      close(x.emaSlow, s[i])
     })
   })
 
-  it("efficiency 1 saat lurus, mendekati 0 saat bolak-balik", () => {
-    const line = Array.from({ length: 40 }, (_, i) =>
-      flat(i, { close: 10 + i })
-    )
-    const chop = Array.from({ length: 40 }, (_, i) =>
-      flat(i, { close: 10 + (i % 2) })
-    )
-    expect(runAll(line)[39].efficiency).toBeCloseTo(1)
-    expect(runAll(chop)[39].efficiency).toBeCloseTo(0)
+  it("RSI Wilder 14", () => {
+    const gains = closes.slice(1).map((c, i) => Math.max(c - closes[i], 0))
+    const losses = closes.slice(1).map((c, i) => Math.max(closes[i] - c, 0))
+    const g = refRma(gains, 14)
+    const l = refRma(losses, 14)
+    snaps.slice(1).forEach((x, i) => {
+      const expected = Number.isNaN(g[i]) ? NaN : l[i] === 0 ? 100 : 100 - 100 / (1 + g[i] / l[i])
+      close(x.rsi, expected)
+    })
   })
 
-  it("swing baru dikenali setelah 3 candle di kanannya", () => {
-    const list = Array.from({ length: 12 }, (_, i) =>
-      flat(i, i === 5 ? { low: 5 } : { low: 9 + i * 0.01 })
-    )
-    const s = runAll(list)
-    expect(s[7].swingLow).not.toBe(5)
-    expect(s[8].swingLow).toBe(5)
+  // Contoh klasik StockCharts. Tabel mereka menulis 70,53 karena rata-rata
+  // dibulatkan; perhitungan presisi penuh (= TA-Lib) memberi 70,4641.
+  it("RSI cocok dengan contoh klasik (presisi penuh seperti TA-Lib)", () => {
+    const data = [
+      44.34, 44.09, 44.15, 43.61, 44.33, 44.83, 45.1, 45.42, 45.84, 46.08, 45.89, 46.03, 45.61, 46.28, 46.28, 46.0,
+    ]
+    const st = initIndicators()
+    const out = data.map((c, i) => pushIndicators(st, { time: i, open: c, high: c, low: c, close: c, volume: 1 }).rsi)
+    expect(out[14]).toBeCloseTo(70.4641, 4)
+    expect(out[15]).toBeCloseTo(66.2496, 3)
   })
 
-  it("volume kosong tidak menghasilkan NaN", () => {
-    const s = runAll(
-      Array.from({ length: 40 }, (_, i) => flat(i, { volume: 0 }))
-    )
-    expect(s[39].rvol).toBe(0)
+  it("ATR Wilder 14 (TR candle pertama = high − low)", () => {
+    const a = refRma(tr, 14)
+    snaps.forEach((x, i) => close(x.atr, a[i]))
   })
 
-  it("tidak mengubah state lama", () => {
-    const first = nextIndicators(INITIAL_INDICATORS, candles[0], config).state
-    const copy = structuredClone(first)
-    nextIndicators(first, candles[1], config)
-    expect(first).toEqual(copy)
+  it("ADX / +DI / −DI 14 (definisi Wilder, seperti ta.dmi)", () => {
+    const pdm: number[] = []
+    const mdm: number[] = []
+    for (let i = 1; i < candles.length; i++) {
+      const up = candles[i].high - candles[i - 1].high
+      const down = candles[i - 1].low - candles[i].low
+      pdm.push(up > down && up > 0 ? up : 0)
+      mdm.push(down > up && down > 0 ? down : 0)
+    }
+    const trs = refRma(tr.slice(1), 14)
+    const p = refRma(pdm, 14)
+    const m = refRma(mdm, 14)
+    const plus = p.map((v, i) => (100 * v) / trs[i])
+    const minus = m.map((v, i) => (100 * v) / trs[i])
+    const dx = plus
+      .map((v, i) => (Number.isNaN(v) ? NaN : (100 * Math.abs(v - minus[i])) / (v + minus[i])))
+      .filter((v) => !Number.isNaN(v))
+    const adx = refRma(dx, 14)
+    const offset = plus.findIndex((v) => !Number.isNaN(v))
+    snaps.slice(1).forEach((x, i) => {
+      close(x.plusDi, plus[i])
+      close(x.minusDi, minus[i])
+      if (i >= offset) close(x.adx, adx[i - offset])
+    })
   })
-})
 
-it("warmupBars mengikuti EMA paling lambat", () => {
-  expect(warmupBars(config)).toBe(250)
-  expect(warmupBars({ ...config, emaSlow: 20 })).toBe(56)
+  it("Bollinger 20×2 dengan stdev populasi", () => {
+    snaps.forEach((x, i) => {
+      if (i < 19) return expect(x.bbBasis).toBeNaN()
+      const w = closes.slice(i - 19, i + 1)
+      const mean = w.reduce((a, b) => a + b, 0) / 20
+      const sd = Math.sqrt(w.reduce((a, b) => a + (b - mean) ** 2, 0) / 20)
+      close(x.bbBasis, mean)
+      close(x.bbUpper, mean + 2 * sd, 1e-8)
+    })
+  })
+
+  it("Donchian & volume relatif hanya dari candle sebelumnya", () => {
+    snaps.forEach((x, i) => {
+      if (i < 20) return
+      const prev = candles.slice(i - 20, i)
+      close(x.donHigh, Math.max(...prev.map((c) => c.high)))
+      close(x.donLow, Math.min(...prev.map((c) => c.low)))
+      const avg = prev.reduce((a, c) => a + c.volume, 0) / 20
+      close(x.rvol, candles[i].volume / avg)
+    })
+  })
+
+  it("OBV & efficiency ratio", () => {
+    let obv = 0
+    snaps.forEach((x, i) => {
+      if (i > 0) obv += Math.sign(closes[i] - closes[i - 1]) * candles[i].volume
+      close(x.obv, obv, 1e-7)
+      if (i >= 20) {
+        let path = 0
+        for (let k = i - 19; k <= i; k++) path += Math.abs(closes[k] - closes[k - 1])
+        close(x.er, Math.abs(closes[i] - closes[i - 20]) / path)
+      }
+    })
+  })
+
+  it("tidak melihat masa depan: snapshot candle ke-i sama walau data dipotong", () => {
+    const st = initIndicators(DEFAULT_INDICATOR_PARAMS)
+    const cut = candles.slice(0, 700).map((c: OHLCV) => pushIndicators(st, c))
+    expect(cut).toEqual(snaps.slice(0, 700))
+  })
+
+  it("stdev tetap akurat di harga besar & deret panjang", () => {
+    const big = syntheticCandles(20_000, 60_000, 3).map((c) => ({
+      ...c,
+      open: c.open * 1000,
+      high: c.high * 1000,
+      low: c.low * 1000,
+      close: c.close * 1000,
+    }))
+    const st = initIndicators()
+    let last = pushIndicators(st, big[0])
+    for (const c of big.slice(1)) last = pushIndicators(st, c)
+    const w = big.slice(-20).map((c) => c.close)
+    const mean = w.reduce((a, b) => a + b, 0) / 20
+    const sd = Math.sqrt(w.reduce((a, b) => a + (b - mean) ** 2, 0) / 20)
+    expect(Math.abs(last.bbUpper - (mean + 2 * sd)) / sd).toBeLessThan(1e-6)
+  })
 })

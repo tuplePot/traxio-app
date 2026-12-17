@@ -20,7 +20,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       },
       {
         name: "viewport",
-        content: "width=device-width, initial-scale=1",
+        // viewport-fit=cover: paint under the notch and pad content with
+        // env(safe-area-inset-*). interactive-widget: the Android keyboard
+        // shrinks the layout viewport the way iOS does. Zoom stays enabled.
+        content:
+          "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
       },
       {
         name: "color-scheme",
@@ -30,12 +34,16 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         title: "Traxio",
       },
       // PWA
+      // Status bar color; lib/theme-context.tsx keeps it in step with the
+      // in-app light/dark mode.
       { name: "theme-color", content: "#070b14" },
       { name: "application-name", content: "Traxio" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "Traxio" },
-      { name: "apple-mobile-web-app-status-bar-style", content: "black" },
+      // Installed iOS app draws under the status bar; the header pads itself
+      // with env(safe-area-inset-top).
+      { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
     ],
     links: [
       {
