@@ -1,6 +1,6 @@
 # Bitget short + paper trading: progress notes
 
-Branch: `feat/bitget-short-paper-trading` (nothing committed yet). Migration `drizzle/0004_paper_trading.sql` is **NOT applied** to Neon. Ask before running `bunx drizzle-kit migrate`.
+Branch: `feat/bitget-short-paper-trading` (nothing committed yet). Migration 0004 APPLIED to Neon on 2026-12-17 (11 pt_ tables).
 
 ## Done (tested)
 - `src/lib/bitget/`: REST client, WebSocket manager, parsers, rate limit and cache. 19 tests.
@@ -61,4 +61,4 @@ Branch: `feat/bitget-short-paper-trading` (nothing committed yet). Migration `dr
 6. Verification:
    - `bun run build` (this also regenerates `routeTree.gen.ts`), `bun run typecheck`, `bun run lint`, `bun test`.
    - Smoke test the production server: `PORT=3005 node .output/server/index.mjs`, then curl `/login` and `/api/auth/get-session`.
-7. Ask the user before applying migration 0004 to Neon. Commit and push only when asked.
+7. Commit and push only when asked.
