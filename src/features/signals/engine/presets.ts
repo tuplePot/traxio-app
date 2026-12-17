@@ -1,52 +1,71 @@
-import type { PresetId, SignalConfig } from "../types"
+import { ALL_STRATEGIES } from "./strategies"
+import type { EngineConfig, PresetId } from "./types"
 
-const BASE: SignalConfig = {
-  breakoutPeriod: 20,
-  channelPeriod: 20,
-  emaFast: 20,
-  emaMid: 50,
-  emaSlow: 200,
-  rsiPeriod: 14,
-  atrPeriod: 14,
-  volumePeriod: 20,
-  efficiencyPeriod: 20,
-  requireHtf: true,
-  minRvol: 1.2,
-  minEfficiency: 0.3,
-  minScore: 70,
-  stopAtr: 3,
-  trailAtr: 5,
-  cooldownBars: 5,
+export const ENGINE_VERSION = "2.0.0"
+
+const BALANCED: EngineConfig = {
+  minDirectionalScore: 60,
+  htfAlignment: "major",
+  minBreakoutRvol: 1.2,
+  minTrendEr: 0.3,
+  maxExtensionAtr: 3,
+  minRoomR: 1.5,
+  maxCostR: 0.35,
+  strategies: ALL_STRATEGIES,
+  validationGate: true,
+  allowUnvalidated: false,
+  allowShort: true,
 }
 
-export const PRESETS: Record<PresetId, SignalConfig> = {
+export const PRESETS: Record<PresetId, EngineConfig> = {
   conservative: {
-    ...BASE,
-    breakoutPeriod: 55,
-    minRvol: 1.5,
-    minEfficiency: 0.35,
-    minScore: 80,
-    cooldownBars: 10,
+    ...BALANCED,
+    minDirectionalScore: 70,
+    htfAlignment: "both",
+    minBreakoutRvol: 1.5,
+    minTrendEr: 0.35,
+    maxExtensionAtr: 2.5,
+    minRoomR: 2,
+    maxCostR: 0.25,
   },
-  balanced: BASE,
+  balanced: BALANCED,
   aggressive: {
-    ...BASE,
-    requireHtf: false,
-    minRvol: 0,
-    minEfficiency: 0,
-    minScore: 60,
-    trailAtr: 4,
-    cooldownBars: 2,
+    ...BALANCED,
+    minDirectionalScore: 55,
+    htfAlignment: "none",
+    minBreakoutRvol: 1,
+    minTrendEr: 0.2,
+    maxExtensionAtr: 4,
+    minRoomR: 1,
+    maxCostR: 0.5,
   },
 }
 
 export const DEFAULT_PRESET: PresetId = "balanced"
 
-/** Preset yang persis sama dengan config ini; null = sudah diubah user. */
-export function matchPreset(config: SignalConfig): PresetId | null {
-  const keys = Object.keys(BASE) as (keyof SignalConfig)[]
-  const ids = Object.keys(PRESETS) as PresetId[]
-  return (
-    ids.find((id) => keys.every((k) => PRESETS[id][k] === config[k])) ?? null
-  )
+/** Konfigurasi riset: semua strategi dievaluasi, tanpa gerbang validasi. */
+export const RESEARCH_CONFIG: EngineConfig = {
+  ...BALANCED,
+  validationGate: false,
+  allowUnvalidated: true,
+}
+
+const KEYS = Object.keys(BALANCED) as (keyof EngineConfig)[]
+
+export function matchPreset(config: EngineConfig): PresetId | null {
+  for (const id of Object.keys(PRESETS) as PresetId[])
+    if (KEYS.every((k) => JSON.stringify(PRESETS[id][k]) === JSON.stringify(config[k])))
+      return id
+  return null
+}
+
+/** Hash stabil config (untuk kunci sinyal di database). */
+export function configHash(config: EngineConfig): string {
+  const text = JSON.stringify(KEYS.map((k) => [k, config[k]]))
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return (h >>> 0).toString(16).padStart(8, "0")
 }

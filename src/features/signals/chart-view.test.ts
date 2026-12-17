@@ -1,68 +1,103 @@
 import { describe, expect, it } from "vitest"
-import { buildLevels, buildMarkers } from "./chart-view"
+import type { Evaluation } from "./engine/engine"
+import type { TrackedSignal } from "./engine/types"
+import { buildLevels, buildMarkers, openSignal } from "./chart-view"
 import { DEFAULT_SETTINGS } from "./settings"
-import type { Evaluation, Signal } from "./types"
 
-const signal = (over: Partial<Signal>) =>
+const plan = {
+  entryLow: 99,
+  entryHigh: 101,
+  stop: 95,
+  targets: [105, 110, 115],
+  targetCapped: [false, false, false],
+  invalidation: 97,
+  risk: 5,
+}
+
+const signal = (over: Partial<TrackedSignal>) =>
   ({
-    id: "BUY-1",
-    type: "BUY",
+    id: "LONG_ENTRY:TREND_BREAKOUT:1",
+    kind: "LONG_ENTRY",
+    side: 1,
     time: 1,
-    score: 81.6,
-    status: "CONFIRMED",
+    status: "TARGET_REACHED",
+    validation: "PROMISING",
+    score: { classification: "BUY", directional: 70 },
+    plan,
+    stop: null,
+    entry: null,
+    outcome: { netR: 1.84, exitTime: 5 },
+    history: [],
     ...over,
-  }) as Signal
+  }) as TrackedSignal
+
 const buy = signal({})
-const sell = signal({ id: "SELL-2", type: "SELL", time: 2 })
-const preview = signal({ id: "BUY-3", time: 3, status: "PREVIEW" })
+const strong = signal({ id: "b2", time: 6, score: { classification: "STRONG_BUY", directional: 92 } as TrackedSignal["score"], outcome: null, status: "ACTIVE" })
+const warning = signal({ id: "w", kind: "BEARISH_WARNING", side: -1, time: 8, outcome: null, status: "CONFIRMED" })
+const unvalidated = signal({ id: "u", time: 9, validation: "NOT_VALIDATED", outcome: null, status: "EXPIRED" })
+const preview = signal({ id: "p", time: 10, status: "DEVELOPING", outcome: null })
 
 describe("buildMarkers", () => {
-  it("labels BUY with its score and marks previews", () => {
-    const markers = buildMarkers([buy, sell], preview, DEFAULT_SETTINGS)
-    expect(markers.map((m) => [m.direction, m.label, m.preview])).toEqual([
-      ["up", "BUY 82", false],
-      ["down", "SELL", false],
-      ["up", "BUY?", true],
+  it("labels entries, strong signals, exits, warnings, unvalidated and developing", () => {
+    const markers = buildMarkers([buy, strong, warning, unvalidated], preview, DEFAULT_SETTINGS)
+    expect(markers.map((m) => [m.label, m.direction, m.shape ?? "arrow", Boolean(m.muted), Boolean(m.preview)])).toEqual([
+      ["BUY", "up", "arrow", false, false],
+      ["+1.8R", "down", "circle", false, false],
+      ["STRONG BUY", "up", "arrow", false, false],
+      ["⚠", "down", "square", false, false],
+      ["BUY*", "up", "arrow", true, false],
+      ["BUY?", "up", "arrow", false, true],
     ])
-    expect(new Set(markers.map((m) => m.id)).size).toBe(3)
+    expect(markers.find((m) => m.label === "STRONG BUY")?.strong).toBe(true)
+    expect(new Set(markers.map((m) => m.id)).size).toBe(markers.length)
   })
 
   it("respects the visibility settings", () => {
-    const ids = (over: Partial<typeof DEFAULT_SETTINGS>) =>
-      buildMarkers([buy, sell], preview, { ...DEFAULT_SETTINGS, ...over }).map(
-        (m) => m.label
-      )
-    expect(ids({ showBuy: false })).toEqual(["SELL"])
-    expect(ids({ showSell: false })).toEqual(["BUY 82", "BUY?"])
-    expect(ids({ showPreview: false })).toEqual(["BUY 82", "SELL"])
-    expect(ids({ showHistory: false, showPreview: false })).toEqual(["SELL"])
+    const labels = (over: Partial<typeof DEFAULT_SETTINGS>) =>
+      buildMarkers([buy, warning], preview, { ...DEFAULT_SETTINGS, ...over }).map((m) => m.label)
+    expect(labels({ showLong: false })).toEqual(["⚠"])
+    expect(labels({ showShort: false })).toEqual(["BUY", "+1.8R", "BUY?"])
+    expect(labels({ showExits: false, showPreview: false })).toEqual(["BUY", "⚠"])
+    expect(labels({ showHistory: false, showPreview: false })).toEqual(["⚠"])
   })
 })
 
 describe("buildLevels", () => {
-  const costs = { feePct: 0.1, slippagePct: 0.05 }
-  const evaluation = (stop: number) =>
-    ({
-      open: {
-        signalId: "BUY-1",
-        entryPrice: 100,
-        initialStop: 94,
-        stop,
-        highest: 110,
-      },
-    }) as Evaluation
+  const show = { showLevels: true, showZones: false }
 
-  it("draws nothing without an open BUY", () => {
-    expect(buildLevels(null, undefined, costs)).toEqual([])
-    expect(buildLevels({ open: null } as Evaluation, undefined, costs)).toEqual(
-      []
-    )
+  it("draws nothing without an open signal", () => {
+    expect(openSignal([buy, warning])).toBeNull()
+    expect(buildLevels(null, null, show)).toEqual([])
   })
 
-  it("names the stop trailing once it has moved up", () => {
-    const stopLabel = (stop: number) =>
-      buildLevels(evaluation(stop), undefined, costs)[1].label
-    expect(stopLabel(94)).toBe("SL")
-    expect(stopLabel(99)).toBe("Trailing SL")
+  it("waiting for entry: entry zone, invalidation, SL and three targets", () => {
+    const waiting = signal({ status: "CONFIRMED", outcome: null })
+    expect(buildLevels(openSignal([waiting]), null, show).map((l) => l.label)).toEqual([
+      "Zona entry",
+      "Zona entry",
+      "Invalidasi",
+      "SL",
+      "TP1",
+      "TP2",
+      "TP3",
+    ])
+  })
+
+  it("active: entry price and a trailing stop once it moved", () => {
+    const active = signal({ status: "ACTIVE", outcome: null, entry: { time: 2, price: 100, bar: 3 }, stop: 98 })
+    const levels = buildLevels(active, null, show)
+    expect(levels[0]).toMatchObject({ label: "Entry", price: 100 })
+    expect(levels[1]).toMatchObject({ label: "Trailing SL", price: 98 })
+  })
+
+  it("support & resistance only when enabled", () => {
+    const evaluation = {
+      structure: { support: { low: 90, high: 91 }, resistance: { low: 120, high: 122 } },
+    } as unknown as Evaluation
+    expect(buildLevels(null, evaluation, { showLevels: true, showZones: true }).map((l) => [l.label, l.price])).toEqual([
+      ["Support", 91],
+      ["Resistance", 120],
+    ])
+    expect(buildLevels(null, evaluation, show)).toEqual([])
   })
 })

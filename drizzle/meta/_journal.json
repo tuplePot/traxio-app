@@ -22,6 +22,13 @@
       "when": 1792231139763,
       "tag": "0002_volatile_king_bedlam",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797476352250,
+      "tag": "0003_signal_records",
+      "breakpoints": true
     }
   ]
 }

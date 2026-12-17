@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { MarketSymbol } from "@/features/watchlist/market"
 import { useSettings } from "@/lib/settings-context"
 import { formatCandlePrice } from "@/utils/currency"
-import { Activity, BarChart2, ChevronDown, Clock, Newspaper, RefreshCw } from "lucide-react"
+import { Activity, ArrowDownUp, BarChart2, ChevronDown, Clock, Newspaper, RefreshCw } from "lucide-react"
 import type { NewsSourceId } from "@/features/news/constants"
 import NewsSourceChoose from "@/features/news/NewsSource.ComboBox"
 import { SOURCE_LABELS } from "../../constants"
@@ -165,6 +165,10 @@ export function WatchlistDetailPanel({
               <TabsTrigger value="analysis">
                 <Activity className="size-3" />
                 Analysis
+              </TabsTrigger>
+              <TabsTrigger value="signals">
+                <ArrowDownUp className="size-3" />
+                Signals
               </TabsTrigger>
             </TabsList>
           </div>

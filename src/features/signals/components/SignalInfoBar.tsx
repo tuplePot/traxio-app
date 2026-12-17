@@ -1,207 +1,164 @@
-import { Check, ChevronDown, TriangleAlert, X } from "lucide-react"
+import { ChevronDown, TriangleAlert } from "lucide-react"
 import type { ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover"
+import { ResponsivePopover } from "@/components/overlays/ResponsivePopover"
 import { Typography } from "@/components/ui/typography"
 import { cn } from "@/lib/utils"
-import type { Eligibility } from "../engine/eligibility"
-import type { MarketSummary } from "../engine/market"
+import type { Correction, Evaluation } from "../engine/engine"
+import type { DataQuality } from "../engine/quality"
+import { TREND_LABEL, VOLATILITY_LABEL } from "../engine/regime"
+import { CLASSIFICATION_LABEL } from "../engine/scoring"
+import { CONTEXT_LABEL } from "../engine/timeframes"
+import type { TrackedSignal } from "../engine/types"
+import { CandidateList } from "./CandidateList"
 import {
-  BEAR_TEXT,
-  BULL_TEXT,
+  KIND_LABEL,
+  WARN_TEXT,
+  classificationClass,
   formatAgo,
   formatSignalTime,
   trendClass,
-  trendLabel,
 } from "../format"
-import type { Condition, Evaluation, Signal } from "../types"
 
 interface SignalInfoBarProps {
-  eligibility: Eligibility
+  quality: DataQuality
   isLoading: boolean
   evaluation: Evaluation | null
-  preview: Signal | null
-  summary: MarketSummary | null
-  lastSignal: Signal | undefined
+  preview: TrackedSignal | null
+  /** Sinyal entry yang menunggu entry atau aktif. */
+  open: TrackedSignal | null
+  lastSignal: TrackedSignal | undefined
+  corrections: Correction[]
   /** Terisi kalau candle tertua di chart berada di luar rentang sinyal. */
   arrowsSince: number | null
-  /** Milidetik satu candle, untuk menghitung waktu close sinyal terakhir. */
-  intervalMs: number
-  htfLabel: string | null
-  arrowsHidden: boolean
-  onShowArrows: () => void
 }
 
-const TREND = {
-  BULLISH: { label: "Bullish", className: BULL_TEXT },
-  BEARISH: { label: "Bearish", className: BEAR_TEXT },
-  MIXED: { label: "Campuran", className: undefined },
-}
-const MOMENTUM = { STRONG: "Kuat", MODERATE: "Sedang", WEAK: "Lemah" }
-const VOLATILITY = { HIGH: "Tinggi", MEDIUM: "Sedang", LOW: "Rendah" }
-const VOLUME = {
-  ABOVE_AVERAGE: "Di atas rata-rata",
-  AVERAGE: "Rata-rata",
-  BELOW_AVERAGE: "Di bawah rata-rata",
-}
-
-/** Ringkasan sinyal & kondisi market di atas chart, dari candle close terakhir. */
+/** Ringkasan keadaan engine di atas chart, dari candle close terakhir. */
 export function SignalInfoBar({
-  eligibility,
+  quality,
   isLoading,
   evaluation,
   preview,
-  summary,
+  open,
   lastSignal,
+  corrections,
   arrowsSince,
-  intervalMs,
-  htfLabel,
-  arrowsHidden,
-  onShowArrows,
 }: SignalInfoBarProps) {
-  if (eligibility.level === "BLOCKED" || isLoading) {
+  if (isLoading)
     return (
       <Bar>
-        <Typography variant="caption">
-          {isLoading ? "Menghitung sinyal…" : eligibility.message}
-        </Typography>
+        <Typography variant="caption">Memuat timeframe konteks & menghitung sinyal…</Typography>
+      </Bar>
+    )
+  if (quality.blocking) {
+    const issue = quality.issues.find((i) => i.severity === "block")
+    return (
+      <Bar>
+        <Badge variant="secondary">NO TRADE</Badge>
+        <Typography variant="caption">{issue?.message ?? "Data tidak layak untuk sinyal."}</Typography>
       </Bar>
     )
   }
-  if (!evaluation?.bullish || !evaluation.bearish || !summary) return null
+  if (!evaluation) return null
 
-  const { open, htfTrend, conditions } = evaluation
-  const justSold = evaluation.signal?.type === "SELL"
-  const state = open ? "BUY aktif" : justSold ? "SELL" : "WAIT"
-  const score = justSold ? evaluation.bearish.total : evaluation.bullish.total
+  const { score, regime, mtf } = evaluation
+  const justWarned = evaluation.signal?.kind === "BEARISH_WARNING"
+  const state = open
+    ? open.status === "ACTIVE"
+      ? `${KIND_LABEL[open.kind]} aktif`
+      : `${KIND_LABEL[open.kind]}: menunggu entry`
+    : justWarned
+      ? "Peringatan bearish"
+      : evaluation.ready
+        ? "WAIT"
+        : "Belum cukup data"
+  const warnings = quality.issues.filter((i) => i.severity !== "block")
 
   return (
     <Bar>
       <Badge
-        variant={open || justSold ? "default" : "secondary"}
+        variant={open || justWarned ? "default" : "secondary"}
         className={cn(
-          open && "bg-[#16c784] text-white",
-          justSold && "bg-[#ea3943] text-white"
+          open?.side === 1 && "bg-[#16c784] text-white",
+          open?.side === -1 && "bg-[#ea3943] text-white",
+          justWarned && !open && "bg-amber-500 text-white"
         )}
       >
         {state}
       </Badge>
-      {preview && (
-        <Badge variant="outline">Preview {preview.type}: tunggu close</Badge>
+      {preview && <Badge variant="outline">Developing {KIND_LABEL[preview.kind]}: tunggu close</Badge>}
+      <Item label="Klasifikasi" className={classificationClass(score.classification)}>
+        {CLASSIFICATION_LABEL[score.classification]} {Math.round(score.directional)}
+      </Item>
+      <Item label="Rezim" className={trendClass(regime.trend)}>
+        {TREND_LABEL[regime.trend]}
+      </Item>
+      <Item label="Volatilitas">{VOLATILITY_LABEL[regime.volatility]}</Item>
+      {([
+        [mtf.confirmationInterval, mtf.confirmation],
+        [mtf.majorInterval, mtf.major],
+      ] as const).map(([ci, point]) =>
+        ci ? (
+          <Item key={ci} label={`Tren ${CONTEXT_LABEL[ci]}`} className={trendClass(point?.trend)}>
+            {point ? TREND_LABEL[point.trend] : "Data kurang"}
+          </Item>
+        ) : null
       )}
-      <Item label={justSold ? "Skor bearish" : "Skor bullish"}>
-        {Math.round(score)}/100
-      </Item>
-      <Item label="Tren" className={TREND[summary.trend].className}>
-        {TREND[summary.trend].label}
-      </Item>
-      {htfLabel && (
-        <Item label={`Tren ${htfLabel}`} className={trendClass(htfTrend)}>
-          {trendLabel(htfTrend)}
-        </Item>
-      )}
-      <Item label="Market">
-        {summary.condition === "TRENDING" ? "Trending" : "Sideways"}
-      </Item>
-      <Item label="Momentum">
-        {MOMENTUM[summary.momentum]}{" "}
-        {summary.momentumDirection === "UP" ? "naik" : "turun"}
-      </Item>
-      <Item label="Volatilitas">{VOLATILITY[summary.volatility]}</Item>
-      <Item label="Volume">{VOLUME[summary.volume]}</Item>
       <Item label="Sinyal terakhir">
-        {lastSignal
-          ? `${lastSignal.type}, ${formatAgo(lastSignal.time + intervalMs)}`
-          : "Belum ada"}
+        {lastSignal ? `${KIND_LABEL[lastSignal.kind]}, ${formatAgo(lastSignal.confirmedAt)}` : "Belum ada"}
       </Item>
-      {arrowsSince !== null && (
-        <Item label="Panah dihitung sejak">
-          {formatSignalTime(arrowsSince)}
-        </Item>
-      )}
+      {arrowsSince !== null && <Item label="Sinyal dihitung sejak">{formatSignalTime(arrowsSince)}</Item>}
 
-      {!open && <ConditionsPopover conditions={conditions} />}
-      {open && htfTrend === -1 && (
-        <Warning>BUY ini berlawanan dengan tren {htfLabel}</Warning>
+      {!open && evaluation.ready && <WhyWait evaluation={evaluation} />}
+      {regime.abnormal.length > 0 && <Warning>Kondisi abnormal: {regime.abnormal[0]}</Warning>}
+      {warnings.map((w) => (
+        <Warning key={w.code}>{w.message}</Warning>
+      ))}
+      {quality.stale && quality.lastClosedAt !== null && (
+        <Warning>Data terakhir {formatAgo(quality.lastClosedAt)} — mungkin tidak segar</Warning>
       )}
-      {eligibility.message && <Warning>{eligibility.message}</Warning>}
-      {arrowsHidden && (
-        <Button variant="outline" size="xs" onClick={onShowArrows}>
-          Tampilkan panah
-        </Button>
+      {corrections.length > 0 && (
+        <Warning>{corrections.length} sinyal berubah karena data exchange dikoreksi</Warning>
       )}
     </Bar>
   )
 }
 
-function ConditionsPopover({ conditions }: { conditions: Condition[] }) {
-  const passed = conditions.filter((c) => c.passed).length
+/** Setup apa yang terdeteksi di candle terakhir dan filter mana yang menahannya. */
+function WhyWait({ evaluation }: { evaluation: Evaluation }) {
   return (
-    <Popover>
-      <PopoverTrigger render={<Button variant="ghost" size="xs" />}>
-        Syarat BUY {passed}/{conditions.length}
-        <ChevronDown />
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 p-3">
-        <PopoverTitle>Syarat BUY</PopoverTitle>
-        <ul className="flex flex-col gap-2">
-          {conditions.map((c) => {
-            const Icon = c.passed ? Check : X
-            return (
-              <li key={c.id} className="flex items-start gap-2">
-                <Icon
-                  role="img"
-                  aria-label={c.passed ? "Terpenuhi" : "Belum terpenuhi"}
-                  className={cn(
-                    "mt-0.5 size-3.5 shrink-0",
-                    c.passed ? BULL_TEXT : "text-muted-foreground"
-                  )}
-                />
-                <div>
-                  <Typography size="xs" weight="medium">
-                    {c.label}
-                  </Typography>
-                  <Typography variant="caption">{c.detail}</Typography>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-        <Typography variant="caption">
-          Panah BUY muncul kalau semua syarat terpenuhi saat candle close.
-        </Typography>
-      </PopoverContent>
-    </Popover>
+    <ResponsivePopover
+      title="Kenapa belum ada sinyal?"
+      align="start"
+      popoverClassName="w-80"
+      trigger={<Button variant="ghost" size="xs" className="shrink-0" />}
+      triggerContent={
+        <>
+          Kenapa WAIT? ({evaluation.candidates.length} setup)
+          <ChevronDown />
+        </>
+      }
+    >
+      <CandidateList evaluation={evaluation} />
+      <Typography variant="caption">Sinyal hanya muncul kalau semua syarat terpenuhi saat candle close.</Typography>
+    </ResponsivePopover>
   )
 }
 
 function Bar({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t px-3 py-2">
+    // Mobile: satu baris yang bisa digeser, supaya chart tidak terdorong ke bawah.
+    <div className="scrollbar-none flex items-center gap-x-4 gap-y-1.5 overflow-x-auto border-t px-3 py-2 sm:flex-wrap sm:overflow-visible">
       {children}
     </div>
   )
 }
 
-interface ItemProps {
-  label: string
-  className?: string
-  children: ReactNode
-}
-
-function Item({ label, className, children }: ItemProps) {
+function Item({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
     <Typography as="span" variant="caption" className="whitespace-nowrap">
-      {label}{" "}
-      <span className={cn("font-medium text-foreground", className)}>
-        {children}
-      </span>
+      {label} <span className={cn("font-medium text-foreground", className)}>{children}</span>
     </Typography>
   )
 }
@@ -211,7 +168,7 @@ function Warning({ children }: { children: ReactNode }) {
     <Typography
       as="span"
       variant="caption"
-      className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400"
+      className={cn("flex shrink-0 items-center gap-1.5 max-sm:whitespace-nowrap", WARN_TEXT)}
     >
       <TriangleAlert className="size-3 shrink-0" />
       {children}

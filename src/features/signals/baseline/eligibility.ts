@@ -1,7 +1,7 @@
 import type { CandleSource, MarketInterval } from "@/types/market"
 import type { OHLCV } from "@/types/trading"
 import { closedCount } from "@/utils/candles"
-import type { SignalConfig } from "../types"
+import type { SignalConfig } from "./types"
 import { warmupBars } from "./indicators"
 
 export type EligibilityLevel =

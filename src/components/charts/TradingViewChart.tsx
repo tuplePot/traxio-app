@@ -565,7 +565,7 @@ export function TradingViewChart({
         price: l.price,
         color: levelColor(l.tone),
         lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
+        lineStyle: l.solid ? LineStyle.Solid : LineStyle.Dashed,
         axisLabelVisible: true,
         title: l.label,
       })

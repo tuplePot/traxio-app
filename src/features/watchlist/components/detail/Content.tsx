@@ -7,6 +7,7 @@ import type { CandleResult } from "@/types/market"
 import type { Interval } from "../../types"
 import { AnalysisTabContent } from "./AnalysisTabContent"
 import { ChartTabContent } from "./ChartTabContent"
+import { SignalsTabContent } from "./SignalsTabContent"
 
 interface ContentProps {
   activeItem: MarketSymbol
@@ -43,6 +44,9 @@ export function Content({
       </TabsContent>
       <TabsContent value="analysis" className="h-full overflow-y-auto">
         <AnalysisTabContent activeItem={activeItem} />
+      </TabsContent>
+      <TabsContent value="signals" className="h-full overflow-y-auto">
+        <SignalsTabContent activeItem={activeItem} />
       </TabsContent>
     </>
   )

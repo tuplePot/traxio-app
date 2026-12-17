@@ -16,7 +16,7 @@ export const watchlistSearchSchema = z.object({
   /** Format lama (id item watchlist); tetap dibaca supaya link lama jalan. */
   item: z.string().optional().catch(undefined),
   /** Kosong = "chart". */
-  tab: z.enum(["chart", "news", "analysis"]).optional().catch(undefined),
+  tab: z.enum(["chart", "news", "analysis", "signals"]).optional().catch(undefined),
   /** Kosong = timeframe default sesuai tipe simbol. */
   interval: z.enum(INTERVALS).optional().catch(undefined),
 })

@@ -5,11 +5,13 @@ Tanggal riset: 14 Desember 2026.
 | Phase | Status |
 |---|---|
 | 1. Riset & rancangan | Disetujui |
-| 2. Engine | Selesai: `src/features/signals/engine/`, hook `useSignalEngine` |
-| 3. UI | Selesai: `src/features/signals/components/`, `useChartSignals`, `src/components/charts/chart-signals.ts` |
-| 4. Validasi (backtest di app, paper trading) | Belum |
+| 2. Engine v1 | Selesai, dibekukan di `src/features/signals/baseline/` sebagai pembanding |
+| 3. UI v1 | Diganti oleh UI v2 |
+| 4. Engine v2 multi-timeframe + backtest | Selesai (17 Desember 2026): [SIGNAL_ENGINE.md](SIGNAL_ENGINE.md), [BACKTESTING.md](BACKTESTING.md) |
+| 5. Paper/forward test | Belum — satu-satunya uji yang benar-benar out-of-sample setelah data test dilihat |
 
-Bagian 2 menggambarkan kondisi **sebelum** Phase 2; masalah A–D sudah diperbaiki.
+Dokumen ini adalah riset awal v1. Bagian 2 menggambarkan kondisi **sebelum** Phase 2; masalah A–D sudah
+diperbaiki. Untuk engine yang berjalan sekarang, baca SIGNAL_ENGINE.md.
 
 ## 1. Ringkasan
 

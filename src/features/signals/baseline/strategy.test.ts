@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { OHLCV } from "@/types/trading"
-import type { IndicatorSnapshot } from "../types"
+import type { IndicatorSnapshot } from "./types"
 import { PRESETS } from "./presets"
 import { checkStop, entryConditions, openContext, trailStop } from "./strategy"
 

@@ -1,204 +1,196 @@
 import { describe, expect, it } from "vitest"
 import { INTERVAL_MS } from "@/types/market"
+import type { MarketInterval } from "@/types/market"
 import type { OHLCV } from "@/types/trading"
 import { aggregateCandles } from "@/utils/candles"
-import type { EngineInput, Signal } from "../types"
-import { advanceSession, stableSince } from "./engine"
-import type { SignalSession } from "./engine"
-import { buildHtfTrend, htfTrendAt } from "./htf"
-import { PRESETS } from "./presets"
-import { closeLast, syntheticCandles } from "./test-data"
+import { closeLast, syntheticCandles } from "../baseline/test-data"
+import { advanceSession, runHistory } from "./engine"
+import type { SessionInput, SignalSession } from "./engine"
+import { PRESETS, RESEARCH_CONFIG } from "./presets"
+import { ALL_STRATEGIES } from "./strategies"
+import { TIMEFRAMES } from "./timeframes"
+import { VALIDATION_TABLE } from "./validation-data"
+import type { EngineConfig, TrackedSignal } from "./types"
+import { TERMINAL_STATUSES } from "./types"
 
-const H4 = INTERVAL_MS["4h"]
-const D1 = INTERVAL_MS["1d"]
-const ALL = syntheticCandles(3000, H4)
+/**
+ * Jaminan inti engine: sinyal terkonfirmasi tidak berubah oleh data masa
+ * depan, hasil realtime = hasil hitung ulang, sesi lama tidak dimutasi, dan
+ * koreksi data tidak menghapus sinyal diam-diam.
+ */
 
-/** Data seperti yang diterima app kalau `count` candle 4H sudah close. */
-function inputAt(count: number, patch: Partial<EngineInput> = {}): EngineInput {
-  const base = ALL.slice(0, count)
-  const days = aggregateCandles(base, D1)
-  const lastDayDone = days[days.length - 1].time + D1 <= count * H4
+const H1 = INTERVAL_MS["1h"]
+const START = Date.UTC(2025, 0, 6)
+const ALL: OHLCV[] = syntheticCandles(3200, H1, 21).map((c) => ({
+  ...c,
+  time: c.time + START,
+  volume: c.volume * 1000,
+}))
+
+/** Konteks seperti yang diterima app: candle HTF terakhir hanya close bila waktunya sudah lewat. */
+function contextOf(candles: OHLCV[], iv: MarketInterval): OHLCV[] {
+  const agg = aggregateCandles(candles, INTERVAL_MS[iv]).map((c) => ({ ...c }))
+  const end = candles.at(-1)!.time + H1
+  const last = agg.at(-1)
+  if (last && last.time + INTERVAL_MS[iv] <= end) last.closed = true
+  return agg
+}
+
+/** Input saat `count` candle sudah close, plus (opsional) candle berjalan. */
+function inputAt(count: number, config: EngineConfig = RESEARCH_CONFIG, running = false): SessionInput {
+  const done = ALL.slice(0, count)
+  const candles = running ? [...done, { ...ALL[count], close: (ALL[count].open + ALL[count].close) / 2 }] : closeLast(done)
   return {
-    candles: closeLast(base),
-    interval: "4h",
+    candles,
+    interval: "1h",
     source: "binance",
-    htfCandles: lastDayDone ? closeLast(days) : days,
-    config: PRESETS.balanced,
-    ...patch,
+    exchange: "BINANCE",
+    symbol: "BTCUSDT",
+    context: { "4h": contextOf(done, "4h"), "1d": contextOf(done, "1d") },
+    config,
   }
 }
 
-const signalsAt = (count: number, patch?: Partial<EngineInput>) =>
-  advanceSession(null, inputAt(count, patch)).session.signals
+/** Bagian sinyal yang ditetapkan saat konfirmasi (lifecycle boleh berlanjut). */
+const creation = (s: TrackedSignal) => ({
+  id: s.id,
+  kind: s.kind,
+  strategy: s.strategy,
+  time: s.time,
+  confirmedAt: s.confirmedAt,
+  price: s.price,
+  plan: s.plan,
+  score: s.score,
+  regime: s.regime,
+  mtf: s.mtf,
+  filters: s.filters,
+  evidence: s.evidence,
+  risks: s.risks,
+  invalidationText: s.invalidationText,
+})
 
-const full = signalsAt(ALL.length)
+const full = runHistory(inputAt(ALL.length)).signals
 
-describe("advanceSession", () => {
-  it("menghasilkan cukup sinyal untuk test lain, BUY dan SELL bergantian", () => {
-    expect(full.length).toBeGreaterThan(8)
-    full.forEach((s, i) => expect(s.type).toBe(i % 2 === 0 ? "BUY" : "SELL"))
+describe("engine v2", () => {
+  it("menghasilkan sinyal di data sintetis (prasyarat test lain)", () => {
+    expect(full.length).toBeGreaterThan(5)
     expect(new Set(full.map((s) => s.time)).size).toBe(full.length)
-    expect(full.every((s) => s.status === "CONFIRMED")).toBe(true)
+    expect(full.every((s) => s.engineVersion && s.status !== "DEVELOPING")).toBe(true)
   })
 
-  it("tidak melihat masa depan: memotong data tidak mengubah sinyal sebelumnya", () => {
-    for (const count of [400, 611, 900, 1203, 2100, 2999])
-      expect(signalsAt(count)).toEqual(full.filter((s) => s.time < count * H4))
+  it("tidak repaint: memotong data tidak mengubah sinyal yang sudah terkonfirmasi", () => {
+    for (const count of [900, 1500, 2222, 2900]) {
+      const cut = runHistory(inputAt(count)).signals
+      const lastTime = ALL[count - 1].time
+      expect(cut.map(creation)).toEqual(full.filter((s) => s.time <= lastTime).map(creation))
+    }
   })
 
-  it("realtime candle demi candle = hitung ulang dari awal", () => {
+  it("sinyal yang sudah selesai di data terpotong punya hasil yang sama di data lengkap", () => {
+    const cut = runHistory(inputAt(2500)).signals.filter((s) => TERMINAL_STATUSES.has(s.status))
+    const byId = new Map(full.map((s) => [s.id, s]))
+    expect(cut.length).toBeGreaterThan(0)
+    for (const s of cut) expect(byId.get(s.id)?.outcome).toEqual(s.outcome)
+  })
+
+  it("realtime candle demi candle (dengan candle berjalan) = hitung ulang dari awal", () => {
     let session: SignalSession | null = null
-    for (let n = 300; n <= ALL.length; n++)
-      session = advanceSession(session, inputAt(n)).session
-    expect(session?.signals).toEqual(full)
-    expect(session?.evaluation).toEqual(
-      advanceSession(null, inputAt(ALL.length)).session.evaluation
-    )
+    for (let n = 1800; n <= 2300; n++) session = advanceSession(session, inputAt(n, RESEARCH_CONFIG, true)).session
+    const fresh = runHistory(inputAt(2300)).signals
+    expect(session!.signals.map(creation)).toEqual(fresh.map(creation))
+    expect(session!.signals.map((s) => s.status)).toEqual(fresh.map((s) => s.status))
   })
 
-  it("preview tidak masuk sinyal terkonfirmasi dan tidak mengubah sesi", () => {
-    const buy = full.find((s) => s.type === "BUY")!
-    const count = buy.time / H4
-    const before = advanceSession(null, inputAt(count)).session
-    const running = { ...ALL[count], closed: false }
-    const tick = advanceSession(before, {
-      ...inputAt(count),
-      candles: [...ALL.slice(0, count), running],
-    })
-    expect(tick.preview?.signal).toMatchObject({
-      type: "BUY",
-      status: "PREVIEW",
-    })
-    expect(tick.session).toBe(before)
-
-    // Candle berbalik sebelum close → BUY tidak jadi.
-    const faded: OHLCV = { ...ALL[count], close: ALL[count].low, closed: true }
-    const after = advanceSession(tick.session, {
-      ...inputAt(count + 1),
-      candles: [...ALL.slice(0, count), faded],
-    })
-    expect(after.session.signals).toEqual(before.signals)
+  it("sesi lama tidak dimutasi (aman untuk React)", () => {
+    const first = advanceSession(null, inputAt(2000)).session
+    const before = JSON.stringify(first)
+    advanceSession(first, inputAt(2100))
+    advanceSession(first, inputAt(2100, RESEARCH_CONFIG, true))
+    expect(JSON.stringify(first)).toBe(before)
   })
 
-  it("SELL mencatat alasan dan hasil dalam R", () => {
-    const sells = full.filter((s) => s.type === "SELL")
-    for (const s of sells) {
-      const buy: Signal = full[full.indexOf(s) - 1]
-      expect(s.exit?.entryPrice).toBe(buy.price)
-      expect(s.exit?.resultR).toBeCloseTo(
-        (s.price - buy.price) / (buy.price - buy.stopLoss!)
-      )
+  it("preview candle berjalan berstatus DEVELOPING dan tidak masuk riwayat", () => {
+    // Cari candle yang memicu sinyal, lalu tampilkan sebagai candle berjalan.
+    const target = full.find((s) => s.time > ALL[1500].time)!
+    const index = ALL.findIndex((c) => c.time === target.time)
+    const input = inputAt(index, RESEARCH_CONFIG, true)
+    input.candles[input.candles.length - 1] = { ...ALL[index] }
+    const { session, preview } = advanceSession(null, input)
+    expect(preview?.signal?.status).toBe("DEVELOPING")
+    expect(session.signals.some((s) => s.id === preview?.signal?.id)).toBe(false)
+  })
+
+  it("koreksi data: sinyal yang hilang dibatalkan dan dicatat, bukan dihapus diam-diam", () => {
+    const base = advanceSession(null, inputAt(2600)).session
+    const victim = base.signals.find((s) => s.time > ALL[2000].time)!
+    const i = ALL.findIndex((c) => c.time === victim.time)
+    const input = inputAt(2600)
+    // Exchange "mengoreksi" candle sinyal menjadi candle datar.
+    const c = input.candles[i]
+    input.candles[i] = { ...c, high: c.open, low: c.open, close: c.open }
+    const { session } = advanceSession(base, input, 123)
+    const kept = session.signals.find((s) => s.id === victim.id)
+    expect(kept?.status).toBe("CANCELLED")
+    expect(session.corrections).toContainEqual(expect.objectContaining({ signalId: victim.id, kind: "REMOVED", detectedAt: 123 }))
+  })
+
+  it("paling banyak satu sinyal per candle; jeda antar sinyal searah dihormati", () => {
+    const tf = TIMEFRAMES["1h"]
+    const bySide = new Map<string, number[]>()
+    for (const s of full) {
+      const k = s.kind
+      bySide.set(k, [...(bySide.get(k) ?? []), s.bar])
+    }
+    for (const bars of bySide.values())
+      for (let j = 1; j < bars.length; j++) expect(bars[j] - bars[j - 1]).toBeGreaterThanOrEqual(tf.cooldownBars)
+  })
+
+  it("spot tidak memberi SHORT_ENTRY; arah turun menjadi BEARISH_WARNING tanpa lifecycle", () => {
+    expect(full.some((s) => s.kind === "SHORT_ENTRY")).toBe(false)
+    for (const s of full.filter((x) => x.kind === "BEARISH_WARNING")) {
+      expect(s.exitPolicy).toBeNull()
+      expect(s.outcome).toBeNull()
     }
   })
 
-  it("jeda setelah SELL dipatuhi", () => {
-    for (let i = 2; i < full.length; i += 2)
-      expect((full[i].time - full[i - 1].time) / H4).toBeGreaterThanOrEqual(
-        PRESETS.balanced.cooldownBars
-      )
+  it("gerbang validasi: tanpa data validasi, preset normal tidak memberi entry", () => {
+    const gated = runHistory(inputAt(ALL.length, PRESETS.balanced)).signals
+    expect(gated.filter((s) => s.validation === "NOT_VALIDATED" || s.validation === "INSUFFICIENT_DATA")).toEqual([])
   })
 
-  it("menunggu candle 1D yang tutup bersamaan sebelum memproses candle 4H", () => {
-    const count = 606 // kelipatan 6 → candle 4H ini tutup bareng candle 1D
-    const ready = inputAt(count)
-    const late = {
-      ...ready,
-      htfCandles: ready.htfCandles.map((c) => ({ ...c, closed: false })),
+  it("riset/backtest tidak dipengaruhi tabel validasi (status berasal dari data test)", () => {
+    const records = VALIDATION_TABLE.records
+    const strip = (xs: TrackedSignal[]) => xs.map((x) => ({ ...creation(x), validation: undefined, filters: undefined }))
+    const base = strip(runHistory(inputAt(ALL.length)).signals)
+    const saved = { ...records }
+    try {
+      // Semua kombinasi "terbukti" di BINANCE (crypto): urutan pemilihan tidak boleh berubah.
+      for (const iv of ["1h"] as const)
+        for (const strategy of ALL_STRATEGIES)
+          for (const side of ["long", "short"])
+            records[`CRYPTO:${iv}:${strategy}:${side}`] = {
+              status: strategy === "REVERSAL" ? "VALIDATED" : "NOT_VALIDATED",
+              trades: 99,
+              expectancyR: 1,
+              ciLowR: 0.1,
+              ciHighR: 2,
+              winRate: 0.5,
+              profitFactor: 2,
+              period: "x",
+            }
+      expect(strip(runHistory(inputAt(ALL.length)).signals)).toEqual(base)
+    } finally {
+      for (const k of Object.keys(records)) delete records[k]
+      Object.assign(records, saved)
     }
-    const waiting = advanceSession(null, late)
-    expect(waiting.session.lastCandle?.time).toBe((count - 2) * H4)
-    expect(waiting.preview).toBeNull()
-    const done = advanceSession(waiting.session, ready)
-    expect(done.session.lastCandle?.time).toBe((count - 1) * H4)
-    expect(done.session.signals).toEqual(signalsAt(count))
   })
 
-  it("menghitung ulang kalau data timeframe besar baru tersedia belakangan", () => {
-    const early = advanceSession(
-      null,
-      inputAt(ALL.length, { htfCandles: [] })
-    ).session
-    expect(early.signals).toEqual([])
-    expect(advanceSession(early, inputAt(ALL.length)).session.signals).toEqual(
-      full
-    )
-  })
-
-  it("menghitung ulang kalau candle final dikoreksi atau config diganti", () => {
-    const session = advanceSession(null, inputAt(900)).session
-    const fixed = inputAt(900)
-    fixed.candles[899] = {
-      ...fixed.candles[899],
-      close: ALL[899].close * 1.001,
+  it("tanpa konteks timeframe besar, filter HTF tidak bisa lolos diam-diam", () => {
+    const input = { ...inputAt(ALL.length), context: {} }
+    const signals = runHistory(input).signals
+    for (const s of signals) {
+      const htf = s.filters.find((f) => f.id === "htf_conflict")
+      if (htf) expect(htf.detail).toBeTruthy()
     }
-    expect(advanceSession(session, fixed).session.lastCandle).toBe(
-      fixed.candles[899]
-    )
-    expect(
-      advanceSession(session, inputAt(900, { config: PRESETS.aggressive }))
-        .session.config
-    ).toBe(PRESETS.aggressive)
-  })
-
-  it("data kosong atau terlalu pendek aman", () => {
-    const empty = inputAt(1, { candles: [], htfCandles: [] })
-    expect(advanceSession(null, empty)).toMatchObject({
-      session: { signals: [], evaluation: null },
-      preview: null,
-    })
-    expect(advanceSession(null, inputAt(100)).session.evaluation?.ready).toBe(
-      false
-    )
-  })
-})
-
-describe("stableSince", () => {
-  const barsShown = (count: number) => {
-    const window = ALL.slice(-count)
-    const since = stableSince(window)
-    return since === null ? 0 : window.filter((c) => c.time >= since).length
-  }
-
-  it("mencakup seluruh chart (1000 candle) saat app memuat 2000", () => {
-    expect(barsShown(2000)).toBe(1000)
-  })
-
-  it("menyusut kalau sumbernya punya histori lebih pendek", () => {
-    expect(barsShown(1300)).toBe(800)
-    expect(barsShown(1000)).toBe(500)
-    expect(barsShown(420)).toBe(420)
-    expect(stableSince([])).toBeNull()
-  })
-
-  it.each(Object.entries(PRESETS))(
-    "%s: window 2000 memberi panah yang sama dengan histori penuh",
-    (_, config) => {
-      for (const end of [2400, 2700, 3000]) {
-        const input = inputAt(end, { config })
-        const window = {
-          ...input,
-          candles: input.candles.slice(-2000),
-        }
-        const since = stableSince(window.candles) ?? 0
-        const ids = (signals: Signal[]) =>
-          signals.filter((s) => s.time >= since).map((s) => s.id)
-        expect(ids(advanceSession(null, window).session.signals)).toEqual(
-          ids(advanceSession(null, input).session.signals)
-        )
-      }
-    }
-  )
-})
-
-describe("timeframe besar", () => {
-  it("hanya memakai candle yang sudah close pada saat itu", () => {
-    const days = aggregateCandles(ALL, D1)
-    const points = buildHtfTrend(days, "1d", PRESETS.balanced)
-    // Candle terakhir belum ditandai close.
-    expect(points.at(-1)?.closeTime).toBe(days[days.length - 2].time + D1)
-    const p = points[40]
-    expect(htfTrendAt(points, p.closeTime - 1)).toBe(points[39].trend)
-    expect(htfTrendAt(points, p.closeTime)).toBe(p.trend)
-    expect(htfTrendAt(points, 0)).toBeNull()
   })
 })

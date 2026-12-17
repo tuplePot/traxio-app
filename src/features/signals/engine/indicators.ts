@@ -1,237 +1,339 @@
 import { rsiFromAverages } from "@/utils/indicators"
 import type { OHLCV } from "@/types/trading"
-import type { IndicatorSnapshot, SignalConfig } from "../types"
+import type { IndicatorSnapshot } from "./types"
+import {
+  ema,
+  percentRank,
+  pushRolling,
+  pushSmooth,
+  rma,
+  rolling,
+  rollingMean,
+  rollingStd,
+} from "./primitives"
+import type { Rolling, Smooth } from "./primitives"
 
 /**
- * Indikator inkremental: satu candle masuk, state baru keluar (state lama tidak
- * diubah). Histori, realtime, preview, dan backtest memakai fungsi yang sama.
+ * Indikator inti engine v2, dihitung satu candle per langkah. Indikator yang
+ * diuji tapi tidak dipakai (Stoch RSI, CCI, MFI, Supertrend, Ichimoku, VWAP,
+ * ROC) ada di scripts/signals/features.ts — lihat docs/SIGNAL_SCORING.md.
  */
 
-/** Rata-rata eksponensial yang diawali SMA. `alpha` menentukan EMA atau RMA. */
-export interface AverageState {
-  count: number
-  sum: number
-  value: number
+export interface IndicatorParams {
+  emaFast: number
+  emaMid: number
+  emaSlow: number
+  rsi: number
+  atr: number
+  adx: number
+  bb: number
+  bbMult: number
+  kcMult: number
+  volume: number
+  er: number
+  donchian: number
+  donchianLong: number
+  /** Jendela peringkat volatilitas. */
+  rankWindow: number
 }
 
-export const EMPTY_AVERAGE: AverageState = { count: 0, sum: 0, value: NaN }
-
-function smooth(
-  s: AverageState,
-  x: number,
-  period: number,
-  alpha: number
-): AverageState {
-  const count = s.count + 1
-  if (count < period) return { count, sum: s.sum + x, value: NaN }
-  if (count === period) return { count, sum: 0, value: (s.sum + x) / period }
-  return { count, sum: 0, value: s.value + alpha * (x - s.value) }
-}
-
-export function nextEma(s: AverageState, x: number, period: number) {
-  return smooth(s, x, period, 2 / (period + 1))
-}
-
-/** Smoothing Wilder, dipakai RSI dan ATR. */
-export function nextRma(s: AverageState, x: number, period: number) {
-  return smooth(s, x, period, 1 / period)
+export const DEFAULT_INDICATOR_PARAMS: IndicatorParams = {
+  emaFast: 20,
+  emaMid: 50,
+  emaSlow: 200,
+  rsi: 14,
+  atr: 14,
+  adx: 14,
+  bb: 20,
+  bbMult: 2,
+  kcMult: 1.5,
+  volume: 20,
+  er: 20,
+  donchian: 20,
+  donchianLong: 55,
+  rankWindow: 120,
 }
 
 const MACD = { fast: 12, slow: 26, signal: 9 }
-/** Pivot dikonfirmasi setelah 3 candle di kanannya close. */
-const SWING_BARS = 3
-const VOLATILITY_LOOKBACK = 100
+const SLOPE_BARS = 10
+const SQUEEZE_WINDOW = 10
 
 export interface IndicatorState {
+  params: IndicatorParams
   count: number
-  emaFast: AverageState
-  emaMid: AverageState
-  emaSlow: AverageState
-  macdFast: AverageState
-  macdSlow: AverageState
-  macdSignal: AverageState
-  gain: AverageState
-  loss: AverageState
-  atr: AverageState
-  swingHigh: number | null
-  swingLow: number | null
-  /** Candle terakhir, terbaru di akhir. */
+  prev: OHLCV | null
+  emaFast: Smooth
+  emaMid: Smooth
+  emaSlow: Smooth
+  emaMidHistory: number[]
+  macdFast: Smooth
+  macdSlow: Smooth
+  macdSignal: Smooth
+  macdHist: number
+  gain: Smooth
+  loss: Smooth
+  rsi: number
+  atr: Smooth
+  plusDm: Smooth
+  minusDm: Smooth
+  trAdx: Smooth
+  dx: Smooth
+  closes: Rolling
+  volumes: Rolling
+  quoteVolumes: Rolling
+  obv: number
+  obvEma: Smooth
+  mfv: Rolling
+  cmfVolume: Rolling
+  /** Candle terakhir (untuk Donchian & ER), terbaru di akhir. */
   window: OHLCV[]
-  atrPercents: number[]
+  atrPcts: number[]
+  bbWidths: number[]
+  squeezes: boolean[]
 }
 
-export const INITIAL_INDICATORS: IndicatorState = {
-  count: 0,
-  emaFast: EMPTY_AVERAGE,
-  emaMid: EMPTY_AVERAGE,
-  emaSlow: EMPTY_AVERAGE,
-  macdFast: EMPTY_AVERAGE,
-  macdSlow: EMPTY_AVERAGE,
-  macdSignal: EMPTY_AVERAGE,
-  gain: EMPTY_AVERAGE,
-  loss: EMPTY_AVERAGE,
-  atr: EMPTY_AVERAGE,
-  swingHigh: null,
-  swingLow: null,
-  window: [],
-  atrPercents: [],
-}
-
-/** Candle minimum sebelum sinyal boleh keluar: EMA paling lambat + cadangan 25%. */
-export function warmupBars(config: SignalConfig): number {
-  return Math.ceil(
-    Math.max(
-      config.emaSlow * 1.25,
-      config.breakoutPeriod + 1,
-      config.channelPeriod + 1,
-      config.efficiencyPeriod + 1,
-      config.volumePeriod + 1,
-      config.atrPeriod * 4,
-      config.rsiPeriod * 4,
-      50
-    )
-  )
-}
-
-function highest(candles: OHLCV[], period: number): number {
-  let out = -Infinity
-  for (let i = Math.max(0, candles.length - period); i < candles.length; i++)
-    out = Math.max(out, candles[i].high)
-  return out
-}
-
-function lowest(candles: OHLCV[], period: number): number {
-  let out = Infinity
-  for (let i = Math.max(0, candles.length - period); i < candles.length; i++)
-    out = Math.min(out, candles[i].low)
-  return out
-}
-
-function efficiency(window: OHLCV[], period: number) {
-  const end = window.length - 1
-  const start = end - period
-  if (start < 0) return { ratio: NaN, move: NaN }
-  let path = 0
-  for (let i = start + 1; i <= end; i++)
-    path += Math.abs(window[i].close - window[i - 1].close)
-  const move = window[end].close - window[start].close
-  return { ratio: path === 0 ? 0 : Math.abs(move) / path, move }
-}
-
-function confirmedSwing(window: OHLCV[]) {
-  const size = SWING_BARS * 2 + 1
-  if (window.length < size) return { high: null, low: null }
-  const part = window.slice(-size)
-  const pivot = part[SWING_BARS]
+export function initIndicators(
+  params: IndicatorParams = DEFAULT_INDICATOR_PARAMS
+): IndicatorState {
   return {
-    high: part.every((c) => c.high <= pivot.high) ? pivot.high : null,
-    low: part.every((c) => c.low >= pivot.low) ? pivot.low : null,
+    params,
+    count: 0,
+    prev: null,
+    emaFast: ema(params.emaFast),
+    emaMid: ema(params.emaMid),
+    emaSlow: ema(params.emaSlow),
+    emaMidHistory: [],
+    macdFast: ema(MACD.fast),
+    macdSlow: ema(MACD.slow),
+    macdSignal: ema(MACD.signal),
+    macdHist: NaN,
+    gain: rma(params.rsi),
+    loss: rma(params.rsi),
+    rsi: NaN,
+    atr: rma(params.atr),
+    plusDm: rma(params.adx),
+    minusDm: rma(params.adx),
+    trAdx: rma(params.adx),
+    dx: rma(params.adx),
+    closes: rolling(params.bb),
+    volumes: rolling(params.volume),
+    quoteVolumes: rolling(params.volume),
+    obv: 0,
+    obvEma: ema(params.volume),
+    mfv: rolling(params.volume),
+    cmfVolume: rolling(params.volume),
+    window: [],
+    atrPcts: [],
+    bbWidths: [],
+    squeezes: [],
   }
 }
 
-export function nextIndicators(
+/** Candle minimum sebelum engine boleh memberi sinyal. EMA lambat boleh belum siap. */
+export function minReadyBars(params: IndicatorParams): number {
+  return Math.max(
+    params.emaMid * 2,
+    params.donchianLong + 1,
+    params.adx * 3,
+    params.rsi * 4,
+    params.rankWindow / 2
+  )
+}
+
+function highest(w: OHLCV[], period: number, skipLast: boolean): number {
+  const end = skipLast ? w.length - 1 : w.length
+  let out = -Infinity
+  for (let i = Math.max(0, end - period); i < end; i++)
+    out = Math.max(out, w[i].high)
+  return out
+}
+
+function lowest(w: OHLCV[], period: number, skipLast: boolean): number {
+  const end = skipLast ? w.length - 1 : w.length
+  let out = Infinity
+  for (let i = Math.max(0, end - period); i < end; i++)
+    out = Math.min(out, w[i].low)
+  return out
+}
+
+/** Masukkan satu candle. State diubah di tempat; snapshot dikembalikan. */
+export function pushIndicators(
   s: IndicatorState,
-  candle: OHLCV,
-  config: SignalConfig
-): { state: IndicatorState; snapshot: IndicatorSnapshot } {
-  const { close, high, low, volume } = candle
-  const prev = s.window.at(-1)
+  c: OHLCV
+): IndicatorSnapshot {
+  const p = s.params
+  const prev = s.prev
+  const atrPrev = s.atr.value
 
-  const emaFast = nextEma(s.emaFast, close, config.emaFast)
-  const emaMid = nextEma(s.emaMid, close, config.emaMid)
-  const emaSlow = nextEma(s.emaSlow, close, config.emaSlow)
+  const emaFast = pushSmooth(s.emaFast, c.close)
+  const emaMid = pushSmooth(s.emaMid, c.close)
+  const emaSlow = pushSmooth(s.emaSlow, c.close)
+  s.emaMidHistory.push(emaMid)
+  if (s.emaMidHistory.length > SLOPE_BARS + 1) s.emaMidHistory.shift()
 
-  const macdFast = nextEma(s.macdFast, close, MACD.fast)
-  const macdSlow = nextEma(s.macdSlow, close, MACD.slow)
-  const macd = macdFast.value - macdSlow.value
-  const macdSignal = Number.isNaN(macd)
-    ? s.macdSignal
-    : nextEma(s.macdSignal, macd, MACD.signal)
+  const fast = pushSmooth(s.macdFast, c.close)
+  const slow = pushSmooth(s.macdSlow, c.close)
+  const macd = fast - slow
+  const macdHistPrev = s.macdHist
+  if (Number.isFinite(macd)) {
+    const signal = pushSmooth(s.macdSignal, macd)
+    s.macdHist = macd - signal
+  }
 
-  const diff = prev ? close - prev.close : 0
-  const gain = prev
-    ? nextRma(s.gain, Math.max(diff, 0), config.rsiPeriod)
-    : s.gain
-  const loss = prev
-    ? nextRma(s.loss, Math.max(-diff, 0), config.rsiPeriod)
-    : s.loss
+  // RSI Wilder
+  const rsiPrev = s.rsi
+  if (prev) {
+    const diff = c.close - prev.close
+    pushSmooth(s.gain, Math.max(diff, 0))
+    pushSmooth(s.loss, Math.max(-diff, 0))
+    if (Number.isFinite(s.gain.value))
+      s.rsi = rsiFromAverages(s.gain.value, s.loss.value)
+  }
 
-  const trueRange = prev
+  // ATR & ADX Wilder
+  const tr = prev
     ? Math.max(
-        high - low,
-        Math.abs(high - prev.close),
-        Math.abs(low - prev.close)
+        c.high - c.low,
+        Math.abs(c.high - prev.close),
+        Math.abs(c.low - prev.close)
       )
-    : high - low
-  const atr = nextRma(s.atr, trueRange, config.atrPeriod)
+    : c.high - c.low
+  const atr = pushSmooth(s.atr, tr)
+  let adx = NaN
+  let plusDi = NaN
+  let minusDi = NaN
+  if (prev) {
+    const up = c.high - prev.high
+    const down = prev.low - c.low
+    const pdm = up > down && up > 0 ? up : 0
+    const mdm = down > up && down > 0 ? down : 0
+    const trs = pushSmooth(s.trAdx, tr)
+    const pds = pushSmooth(s.plusDm, pdm)
+    const mds = pushSmooth(s.minusDm, mdm)
+    if (Number.isFinite(trs) && trs > 0) {
+      plusDi = (100 * pds) / trs
+      minusDi = (100 * mds) / trs
+      const sum = plusDi + minusDi
+      adx = pushSmooth(s.dx, sum > 0 ? (100 * Math.abs(plusDi - minusDi)) / sum : 0)
+    }
+  }
 
-  // Semua yang dibandingkan dengan candle ini dihitung dari candle SEBELUMNYA.
-  const past = s.window
-  const volumes = past.slice(-config.volumePeriod)
-  const avgVolume =
-    volumes.length < config.volumePeriod
-      ? NaN
-      : volumes.reduce((sum, c) => sum + c.volume, 0) / volumes.length
+  // Bollinger & Keltner
+  pushRolling(s.closes, c.close)
+  const bbBasis = rollingMean(s.closes)
+  const std = rollingStd(s.closes)
+  const bbUpper = bbBasis + p.bbMult * std
+  const bbLower = bbBasis - p.bbMult * std
+  const bbWidth = bbBasis > 0 ? (bbUpper - bbLower) / bbBasis : NaN
+  if (Number.isFinite(bbWidth)) {
+    s.bbWidths.push(bbWidth)
+    if (s.bbWidths.length > p.rankWindow) s.bbWidths.shift()
+  }
+  const kcUpper = emaFast + p.kcMult * atr
+  const kcLower = emaFast - p.kcMult * atr
+  const squeeze =
+    Number.isFinite(bbUpper) &&
+    Number.isFinite(kcUpper) &&
+    bbUpper < kcUpper &&
+    bbLower > kcLower
+  s.squeezes.push(squeeze)
+  if (s.squeezes.length > SQUEEZE_WINDOW) s.squeezes.shift()
 
-  const keep =
-    Math.max(
-      config.breakoutPeriod,
-      config.channelPeriod,
-      config.volumePeriod,
-      config.efficiencyPeriod,
-      SWING_BARS * 2
-    ) + 1
-  const window = [...past, candle].slice(-keep)
-  const er = efficiency(window, config.efficiencyPeriod)
-  const swing = confirmedSwing(window)
-  const swingHigh = swing.high ?? s.swingHigh
-  const swingLow = swing.low ?? s.swingLow
+  // Volume: rata-rata dihitung dari candle SEBELUMNYA.
+  const avgVolume = rollingMean(s.volumes)
+  const avgQuote = rollingMean(s.quoteVolumes)
+  let zeros = 0
+  for (const v of s.volumes.values) if (v === 0) zeros++
+  const zeroVolumeShare =
+    s.volumes.values.length > 0 ? zeros / s.volumes.values.length : 0
+  pushRolling(s.volumes, c.volume)
+  pushRolling(s.quoteVolumes, c.volume * c.close)
 
-  const atrPercent = atr.value / close
-  const atrPercents = Number.isNaN(atrPercent)
-    ? s.atrPercents
-    : [...s.atrPercents, atrPercent].slice(-VOLATILITY_LOOKBACK)
-  const volatilityRank =
-    atrPercents.length === 0
-      ? NaN
-      : atrPercents.filter((x) => x <= atrPercent).length / atrPercents.length
+  if (prev) {
+    if (c.close > prev.close) s.obv += c.volume
+    else if (c.close < prev.close) s.obv -= c.volume
+  }
+  const obvEma = pushSmooth(s.obvEma, s.obv)
+  const range = c.high - c.low
+  const clv = range > 0 ? (c.close - c.low - (c.high - c.close)) / range : 0
+  pushRolling(s.mfv, clv * c.volume)
+  pushRolling(s.cmfVolume, c.volume)
+  const cmf =
+    s.cmfVolume.values.length >= p.volume && s.cmfVolume.sum > 0
+      ? s.mfv.sum / s.cmfVolume.sum
+      : NaN
 
+  // Jendela candle untuk Donchian & ER (candle ini ada di akhir).
+  s.window.push(c)
+  const keep = Math.max(p.donchianLong, p.er) + 1
+  if (s.window.length > keep) s.window.shift()
+  const w = s.window
+  let er = NaN
+  let erMove = NaN
+  if (w.length > p.er) {
+    const start = w.length - 1 - p.er
+    let path = 0
+    for (let i = start + 1; i < w.length; i++)
+      path += Math.abs(w[i].close - w[i - 1].close)
+    erMove = c.close - w[start].close
+    er = path === 0 ? 0 : Math.abs(erMove) / path
+  }
+
+  const atrPct = atr / c.close
+  if (Number.isFinite(atrPct)) {
+    s.atrPcts.push(atrPct)
+    if (s.atrPcts.length > p.rankWindow) s.atrPcts.shift()
+  }
+
+  const midHist = s.emaMidHistory
+  const emaMidSlope =
+    midHist.length > SLOPE_BARS && atr > 0
+      ? (midHist[midHist.length - 1] - midHist[0]) / SLOPE_BARS / atr
+      : NaN
+
+  s.prev = c
+  s.count++
+
+  const enoughWindow = w.length > p.donchian
   return {
-    state: {
-      count: s.count + 1,
-      emaFast,
-      emaMid,
-      emaSlow,
-      macdFast,
-      macdSlow,
-      macdSignal,
-      gain,
-      loss,
-      atr,
-      swingHigh,
-      swingLow,
-      window,
-      atrPercents,
-    },
-    snapshot: {
-      emaFast: emaFast.value,
-      emaMid: emaMid.value,
-      emaSlow: emaSlow.value,
-      rsi: Number.isNaN(gain.value)
-        ? NaN
-        : rsiFromAverages(gain.value, loss.value),
-      atr: atr.value,
-      macdHist: macd - macdSignal.value,
-      // Sumber tanpa volume → 0, sehingga filter volume tidak pernah lolos.
-      rvol: avgVolume > 0 ? volume / avgVolume : 0,
-      efficiency: er.ratio,
-      efficiencyMove: er.move,
-      breakoutHigh: highest(past, config.breakoutPeriod),
-      channelHigh: highest(past, config.channelPeriod),
-      channelLow: lowest(past, config.channelPeriod),
-      swingHigh,
-      swingLow,
-      volatilityRank,
-    },
+    close: c.close,
+    emaFast,
+    emaMid,
+    emaSlow,
+    emaMidSlope,
+    rsi: s.rsi,
+    rsiPrev,
+    atr,
+    atrPrev,
+    atrPct,
+    atrRank: percentRank(s.atrPcts, atrPct),
+    adx,
+    plusDi,
+    minusDi,
+    macdHist: s.macdHist,
+    macdHistPrev,
+    bbBasis,
+    bbUpper,
+    bbLower,
+    bbWidth,
+    bbWidthRank: percentRank(s.bbWidths, bbWidth),
+    kcUpper,
+    kcLower,
+    squeeze,
+    squeezeBars: s.squeezes.filter(Boolean).length,
+    rvol: avgVolume > 0 ? c.volume / avgVolume : 0,
+    obv: s.obv,
+    obvEma,
+    cmf,
+    er,
+    erMove,
+    donHigh: enoughWindow ? highest(w, p.donchian, true) : NaN,
+    donLow: enoughWindow ? lowest(w, p.donchian, true) : NaN,
+    donHighLong: w.length > p.donchianLong ? highest(w, p.donchianLong, true) : NaN,
+    donLowLong: w.length > p.donchianLong ? lowest(w, p.donchianLong, true) : NaN,
+    gapAtr: prev && atrPrev > 0 ? (c.open - prev.close) / atrPrev : 0,
+    rangeAtr: atrPrev > 0 ? range / atrPrev : NaN,
+    avgQuoteVolume: avgQuote,
+    zeroVolumeShare,
   }
 }
