@@ -1,12 +1,27 @@
 import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router"
-import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
-import { TanStackDevtools } from "@tanstack/react-devtools"
+import { Suspense, lazy } from "react"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { THEME_INIT_SCRIPT, ThemeProvider } from "@/lib/theme-context"
 import type { makeQueryClient } from "@/lib/query-client"
 import { ServiceWorkerRegistrar } from "@/components/pwa/ServiceWorkerRegistrar"
 
 import appCss from "../styles.css?url"
+
+// Devtools hanya dimuat saat development — tidak ikut di bundle produksi.
+const Devtools = lazy(async () => {
+  const [{ TanStackDevtools }, { TanStackRouterDevtoolsPanel }] = await Promise.all([
+    import("@tanstack/react-devtools"),
+    import("@tanstack/react-router-devtools"),
+  ])
+  return {
+    default: () => (
+      <TanStackDevtools
+        config={{ position: "bottom-right" }}
+        plugins={[{ name: "Tanstack Router", render: <TanStackRouterDevtoolsPanel /> }]}
+      />
+    ),
+  }
+})
 
 interface RouterContext {
   queryClient: ReturnType<typeof makeQueryClient>
@@ -80,17 +95,11 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           </TooltipProvider>
         </ThemeProvider>
         <ServiceWorkerRegistrar />
-        <TanStackDevtools
-          config={{
-            position: "bottom-right",
-          }}
-          plugins={[
-            {
-              name: "Tanstack Router",
-              render: <TanStackRouterDevtoolsPanel />,
-            },
-          ]}
-        />
+        {import.meta.env.DEV && (
+          <Suspense>
+            <Devtools />
+          </Suspense>
+        )}
         <Scripts />
       </body>
 

@@ -13,6 +13,7 @@ import NewsSourceChoose from "@/features/news/NewsSource.ComboBox"
 import { SOURCE_LABELS } from "../../constants"
 import { useCandleStream } from "../../hooks/useCandleStream"
 import type { ActiveTab, Interval } from "../../types"
+import { SymbolLogo } from "../SymbolLogo"
 import { TypeBadge } from "../TypeBadge"
 import { Content } from "./Content"
 
@@ -59,7 +60,8 @@ export function WatchlistDetailPanel({
       >
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 border-b px-3 py-2 sm:px-4 [.border-b]:pb-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1.5">
+              <SymbolLogo item={activeItem} />
               {onOpenMarkets && (
                 <Button
                   variant="ghost"

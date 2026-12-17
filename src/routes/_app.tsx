@@ -8,17 +8,22 @@ import { Sidebar } from "@/components/layout/Sidebar"
 import type { SidebarCollapsed } from "@/components/layout/Sidebar"
 import { MobileTabBar } from "@/components/layout/MobileTabBar"
 import { Header } from "@/components/layout/Header"
+import { NavigationProgress } from "@/components/layout/NavigationProgress"
 import { SettingsProvider } from "@/lib/settings-context"
 import { getSettings } from "@/server/settings"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Toaster } from "@/components/ui/sonner"
 import { NotificationWatcher } from "@/features/notifications/NotificationWatcher"
 
+// Hanya id user — objek sesi lengkap (berisi token) jangan sampai ikut
+// ter-dehydrate ke HTML lewat cache react-query.
 const getSession = createServerFn().handler(async () => {
   const request = getRequest()
   const session = await auth.api.getSession({ headers: request.headers })
-  return session
+  return session ? { userId: session.user.id } : null
 })
+
+export const SESSION_QUERY_KEY = ["session"] as const
 
 export const settingsQueryOptions = () => ({
   queryKey: ["settings"],
@@ -27,9 +32,17 @@ export const settingsQueryOptions = () => ({
 })
 
 export const Route = createFileRoute("/_app")({
-  beforeLoad: async ({ location }) => {
-    const session = await getSession()
+  // beforeLoad jalan di SETIAP navigasi. Tanpa cache, tiap klik menu menunggu
+  // round-trip server + DB dulu sebelum halaman berpindah.
+  beforeLoad: async ({ location, context: { queryClient } }) => {
+    const session = await queryClient.fetchQuery({
+      queryKey: SESSION_QUERY_KEY,
+      queryFn: () => getSession(),
+      staleTime: 5 * 60 * 1000,
+    })
     if (!session) {
+      // Jangan cache "belum login", supaya setelah login langsung lolos.
+      queryClient.removeQueries({ queryKey: SESSION_QUERY_KEY })
       throw redirect({ to: "/login", search: { redirect: location.href } })
     }
   },
@@ -49,6 +62,7 @@ function AppLayout() {
       <TooltipProvider>
         {/* ps/pe-safe: landscape notch. Kolom kanan: header, isi (satu-satunya
             yang scroll), lalu tab bar mobile — tidak ada yang menutupi isi. */}
+        <NavigationProgress />
         <div className="flex h-dvh overflow-hidden ps-safe pe-safe">
           <Sidebar
             collapsed={collapsed}

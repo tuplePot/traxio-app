@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { MarketSymbol } from "../../market"
+import { SymbolLogo } from "../SymbolLogo"
 import { TypeBadge } from "../TypeBadge"
 
 interface MarketRowProps {
@@ -25,8 +26,9 @@ export function MarketRow({ item, active, onSelect, actions }: MarketRowProps) {
         variant="ghost"
         onClick={onSelect}
         aria-current={active ? "true" : undefined}
-        className="h-auto min-w-0 flex-1 justify-start gap-2 px-2.5 py-2 text-start font-normal hover:bg-transparent pointer-coarse:h-auto pointer-coarse:px-3 pointer-coarse:py-2.5"
+        className="h-auto min-w-0 flex-1 justify-start gap-2.5 px-2.5 py-2 text-start font-normal hover:bg-transparent pointer-coarse:h-auto pointer-coarse:px-3 pointer-coarse:py-2.5"
       >
+        <SymbolLogo item={item} size="default" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className={cn("truncate font-mono text-sm font-semibold", active && "text-primary")}>

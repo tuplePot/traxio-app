@@ -31,7 +31,9 @@ export function Content({
 }: ContentProps) {
   return (
     <>
-      <TabsContent value="chart" className="h-full">
+      {/* keepMounted: chart tidak di-unmount saat pindah tab, jadi zoom,
+          gambar, dan indikator tetap seperti sebelumnya. */}
+      <TabsContent value="chart" keepMounted className="h-full">
         <ChartTabContent
           activeItem={activeItem}
           interval={interval}

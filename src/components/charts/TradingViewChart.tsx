@@ -352,15 +352,42 @@ export function TradingViewChart({
       primitive.update({ draft: draftRef.current })
     }
 
+    // Saat tab lain dibuka, panel chart disembunyikan (display: none) dan
+    // lebar chart jadi 0 — time scale bisa menggeser/menjepit zoom. Simpan
+    // range terakhir selagi terlihat, lalu pulihkan saat chart tampil lagi.
+    const container = containerRef.current
+    let savedRange: { from: number; to: number } | null = null
+    let wasHidden = false
+    let restoreFrame = 0
+
     const onRange = (range: { from: number; to: number } | null) => {
+      if (container.clientWidth > 0 && !wasHidden) savedRange = range
       setAtRealtime(!range || range.to >= live.current.barCount - 2)
     }
+
+    const visibility = new ResizeObserver(() => {
+      const hidden = container.clientWidth === 0
+      if (hidden) {
+        wasHidden = true
+        return
+      }
+      if (!wasHidden) return
+      cancelAnimationFrame(restoreFrame)
+      // Tunggu autoSize chart menyesuaikan lebar dulu, baru pulihkan zoom.
+      restoreFrame = requestAnimationFrame(() => {
+        wasHidden = false
+        if (savedRange) chart.timeScale().setVisibleLogicalRange(savedRange)
+      })
+    })
+    visibility.observe(container)
 
     chart.subscribeClick(onClick)
     chart.subscribeCrosshairMove(onMove)
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange)
 
     return () => {
+      visibility.disconnect()
+      cancelAnimationFrame(restoreFrame)
       chartRef.current = null
       mainRef.current = null
       markersRef.current = null

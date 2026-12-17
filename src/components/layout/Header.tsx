@@ -1,5 +1,6 @@
 import { authClient } from "@/lib/auth-client"
 import { useNavigate } from "@tanstack/react-router"
+import { useQueryClient } from "@tanstack/react-query"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -17,6 +18,7 @@ import { detachPushFromAccount } from "@/features/notifications/push-client"
 
 export function Header() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { data: session } = authClient.useSession()
   const { resolvedMode, setMode } = useTheme()
 
@@ -34,6 +36,8 @@ export function Header() {
     // akun ini tidak lagi masuk ke browser yang sudah logout.
     await detachPushFromAccount()
     await authClient.signOut()
+    // Buang cache sesi & data akun ini (sesi di-cache di _app beforeLoad).
+    queryClient.clear()
     navigate({ to: "/login" })
   }
 
