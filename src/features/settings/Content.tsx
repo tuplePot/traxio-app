@@ -15,7 +15,10 @@ export default function Content() {
 
   return (
     <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ActiveTab)}>
-      <TabsList variant="line">
+      <TabsList
+        variant="line"
+        className="max-w-full scrollbar-none justify-start overflow-x-auto overflow-y-hidden pb-2 group-data-horizontal/tabs:h-10"
+      >
         <TabsTrigger value="currency display">
           <DollarSign className="size-3" />
           Mata Uang

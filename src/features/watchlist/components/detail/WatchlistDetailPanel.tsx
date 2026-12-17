@@ -1,12 +1,13 @@
 import { useState } from "react"
+import type { ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import type { WatchlistItem } from "@/db/schema/watchlist"
+import type { MarketSymbol } from "@/features/watchlist/market"
 import { useSettings } from "@/lib/settings-context"
 import { formatCandlePrice } from "@/utils/currency"
-import { Activity, BarChart2, Clock, Newspaper, RefreshCw } from "lucide-react"
+import { Activity, BarChart2, ChevronDown, Clock, Newspaper, RefreshCw } from "lucide-react"
 import type { NewsSourceId } from "@/features/news/constants"
 import NewsSourceChoose from "@/features/news/NewsSource.ComboBox"
 import { SOURCE_LABELS } from "../../constants"
@@ -16,11 +17,15 @@ import { TypeBadge } from "../TypeBadge"
 import { Content } from "./Content"
 
 interface WatchlistDetailPanelProps {
-  activeItem: WatchlistItem
+  activeItem: MarketSymbol
   activeTab: ActiveTab
   onTabChange: (tab: ActiveTab) => void
   interval: Interval
   onIntervalChange: (interval: Interval) => void
+  /** Layar < xl: nama simbol jadi tombol untuk membuka daftar market. */
+  onOpenMarkets?: () => void
+  /** Bintang simpan + menu aksi di samping nama simbol. */
+  headerActions?: ReactNode
 }
 
 export function WatchlistDetailPanel({
@@ -29,6 +34,8 @@ export function WatchlistDetailPanel({
   onTabChange,
   interval,
   onIntervalChange,
+  onOpenMarkets,
+  headerActions,
 }: WatchlistDetailPanelProps) {
   const { settings } = useSettings()
   const [newsSource, setNewsSource] = useState<NewsSourceId>("google")
@@ -44,21 +51,41 @@ export function WatchlistDetailPanel({
     sourceSymbol !== activeItem.symbol
 
   return (
-    <Card className="flex min-h-0 flex-1 flex-col">
+    <Card className="flex min-h-0 flex-1 flex-col gap-0 py-0">
       <Tabs
         value={activeTab}
         onValueChange={(v) => onTabChange(v as ActiveTab)}
-        className="flex min-h-0 flex-1 flex-col"
+        className="flex min-h-0 flex-1 flex-col gap-0"
       >
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 border-b px-3 py-2 sm:px-4 [.border-b]:pb-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <div className="flex shrink-0 items-center gap-1.5">
-              <span className="font-mono text-sm font-semibold">
+            <div className="flex shrink-0 items-center gap-1">
+              {onOpenMarkets && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onOpenMarkets}
+                  aria-label={`${activeItem.symbol}, ganti simbol`}
+                  aria-haspopup="dialog"
+                  className="-ms-2 gap-1 px-2 font-mono text-sm font-semibold xl:hidden"
+                >
+                  {activeItem.symbol}
+                  <ChevronDown className="text-muted-foreground" />
+                </Button>
+              )}
+              <span
+                className={
+                  onOpenMarkets
+                    ? "hidden font-mono text-sm font-semibold xl:inline"
+                    : "font-mono text-sm font-semibold"
+                }
+              >
                 {activeItem.symbol}
               </span>
               {activeItem.symbolType && (
                 <TypeBadge type={activeItem.symbolType} />
               )}
+              {headerActions}
             </div>
             <span className="text-xs text-muted-foreground">·</span>
             <span className="shrink-0 text-xs tracking-widest text-muted-foreground">
@@ -126,7 +153,7 @@ export function WatchlistDetailPanel({
               />
             )}
 
-            <TabsList variant="line">
+            <TabsList variant="line" className="max-sm:order-first max-sm:w-full">
               <TabsTrigger value="chart">
                 <BarChart2 className="size-3" />
                 Chart

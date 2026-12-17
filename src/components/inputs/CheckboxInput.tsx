@@ -27,7 +27,7 @@ function CheckboxInput({
           {label}
         </span>
       )}
-      <label className="mt-1 flex cursor-pointer items-center gap-2">
+      <label className="mt-1 flex cursor-pointer items-center gap-2 pointer-coarse:mt-0 pointer-coarse:min-h-11 pointer-coarse:gap-3">
         <Checkbox
           checked={checked}
           onCheckedChange={(value) => onCheckedChange?.(value === true)}

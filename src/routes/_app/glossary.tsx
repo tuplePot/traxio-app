@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { Typography } from "@/components/ui/typography"
+import { PageHeader } from "@/components/layout/PageHeader"
 import { GlossaryContent } from "@/features/glossary/GlossaryContent"
 
 export const Route = createFileRoute("/_app/glossary")({
@@ -8,15 +8,11 @@ export const Route = createFileRoute("/_app/glossary")({
 
 function GlossaryPage() {
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <div>
-        <Typography as="h1" size="lg" weight="semibold">
-          Glosarium
-        </Typography>
-        <Typography variant="muted" className="mt-0.5">
-          Penjelasan istilah teknis yang muncul di Traxio: indikator, sinyal, dan istilah trading.
-        </Typography>
-      </div>
+    <div className="mx-auto max-w-5xl space-y-4 md:space-y-6">
+      <PageHeader
+        title="Glosarium"
+        description="Penjelasan istilah teknis yang muncul di Traxio: indikator, sinyal, dan istilah trading."
+      />
       <GlossaryContent />
     </div>
   )

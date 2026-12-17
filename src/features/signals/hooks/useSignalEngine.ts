@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react"
-import type { WatchlistItem } from "@/db/schema/watchlist"
+import type { MarketSymbol } from "@/features/watchlist/market"
 import { useCandleStream } from "@/features/watchlist/hooks/useCandleStream"
 import type { CandleSource, MarketInterval } from "@/types/market"
 import type { OHLCV } from "@/types/trading"
@@ -11,7 +11,7 @@ import { summarizeMarket } from "../engine/market"
 import type { Evaluation, Signal, SignalConfig } from "../types"
 
 interface UseSignalEngineOptions {
-  item: WatchlistItem
+  item: MarketSymbol
   interval: MarketInterval
   candles: OHLCV[]
   source: CandleSource | null

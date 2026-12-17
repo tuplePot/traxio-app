@@ -1,24 +1,20 @@
 import { Link } from "@tanstack/react-router"
-import { LayoutDashboard, TrendingUp, Star, ChevronLeft, ChevronRight, X, Settings2, BarChart2, Bot, BookOpen } from "lucide-react"
+import { ChevronLeft, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
+import { BOTTOM_NAV_ITEMS, NAV_ITEMS } from "./nav-items"
+import type { NavItem } from "./nav-items"
 
-const NAV_ITEMS = [
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/trades", label: "Trades", icon: TrendingUp },
-  { to: "/watchlist", label: "Watchlist", icon: Star },
-  { to: "/analysis", label: "Analisis", icon: BarChart2 },
-  { to: "/bot", label: "Bot", icon: Bot },
-  { to: "/glossary", label: "Glosarium", icon: BookOpen },
-] as const
-
-const BOTTOM_NAV_ITEMS = [
-  { to: "/settings", label: "Settings", icon: Settings2 },
-] as const
+/**
+ * `null` = otomatis: ringkas (ikon saja) di tablet, lebar penuh mulai `lg`.
+ * Tombol panah mengunci pilihan user (true/false) di semua ukuran.
+ */
+export type SidebarCollapsed = boolean | null
 
 interface SidebarProps {
-  collapsed: boolean
+  collapsed: SidebarCollapsed
   onToggle: () => void
   isMobileOpen?: boolean
   onMobileClose?: () => void
@@ -32,130 +28,157 @@ export function Sidebar({
 }: SidebarProps) {
   return (
     <>
-      {/* Desktop Sidebar */}
+      {/* Desktop / tablet */}
       <aside
+        data-slot="app-sidebar"
+        data-collapsed={collapsed === null ? "auto" : collapsed}
         className={cn(
-          "bg-card ring-foreground/5 hidden md:flex h-dvh flex-col ring-1 transition-all duration-300",
-          collapsed ? "w-14" : "w-56",
+          "group/sidebar hidden h-dvh shrink-0 flex-col pt-safe ring-1 ring-foreground/5 transition-[width] duration-300 md:flex",
+          collapsed === null && "w-14 xl:w-56",
+          collapsed === true && "w-14",
+          collapsed === false && "w-56"
         )}
       >
-        <SidebarContent collapsed={collapsed} onToggle={onToggle} isMobile={false} />
+        <DesktopSidebarContent collapsed={collapsed} onToggle={onToggle} />
       </aside>
 
-      {/* Mobile Drawer Backdrop */}
-      {isMobileOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs transition-opacity duration-300 md:hidden"
-          onClick={onMobileClose}
-        />
-      )}
-
-      {/* Mobile Drawer Aside */}
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-60 max-w-[85vw] flex-col bg-card ring-1 ring-foreground/5 transition-transform duration-300 ease-in-out md:hidden",
-          isMobileOpen ? "translate-x-0" : "-translate-x-full",
-        )}
-      >
-        <SidebarContent
-          collapsed={false}
-          onToggle={onToggle}
-          isMobile={true}
-          onClose={onMobileClose}
-        />
-      </aside>
+      {/* Mobile: drawer untuk tujuan sekunder (dibuka dari tab "Lainnya") */}
+      <Sheet open={isMobileOpen} onOpenChange={(open) => !open && onMobileClose?.()}>
+        <SheetContent side="left" className="w-72 max-w-[85vw] gap-0 p-0 md:hidden">
+          <SheetTitle className="flex h-14 items-center px-4">
+            <Brand />
+          </SheetTitle>
+          <SheetDescription className="sr-only">Menu navigasi Traxio</SheetDescription>
+          <Separator />
+          <nav aria-label="Navigasi utama" className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
+            {NAV_ITEMS.map((item) => (
+              <NavLink key={item.to} item={item} onClick={onMobileClose} mobile />
+            ))}
+          </nav>
+          <div className="p-3">
+            <Separator className="mb-3" />
+            {BOTTOM_NAV_ITEMS.map((item) => (
+              <NavLink key={item.to} item={item} onClick={onMobileClose} mobile />
+            ))}
+          </div>
+        </SheetContent>
+      </Sheet>
     </>
   )
 }
 
-function SidebarContent({
+function Brand() {
+  return (
+    <span className="bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text font-sans text-xs font-bold tracking-widest text-transparent dark:from-emerald-400 dark:to-teal-400">
+      TRAXIO
+    </span>
+  )
+}
+
+/** Teks yang hanya tampil saat sidebar lebar (mengikuti mode otomatis/manual). */
+function labelClass(collapsed: SidebarCollapsed) {
+  return collapsed === null ? "hidden xl:inline" : collapsed ? "hidden" : "inline"
+}
+
+function DesktopSidebarContent({
   collapsed,
   onToggle,
-  isMobile,
-  onClose,
 }: {
-  collapsed: boolean
+  collapsed: SidebarCollapsed
   onToggle: () => void
-  isMobile: boolean
-  onClose?: () => void
 }) {
+  const label = labelClass(collapsed)
   return (
     <div className="flex h-full flex-col">
-      {/* Brand */}
       <div
         className={cn(
           "flex h-14 items-center px-4",
-          collapsed && !isMobile ? "justify-center" : "justify-between",
+          collapsed === null
+            ? "justify-center xl:justify-between"
+            : collapsed
+              ? "justify-center"
+              : "justify-between"
         )}
       >
-        {(!collapsed || isMobile) && (
-          <span className="font-sans text-xs font-bold tracking-widest bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent dark:from-emerald-400 dark:to-teal-400">
-            TRAXIO
-          </span>
-        )}
-        {isMobile ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onClose}
-            className="shrink-0 hover:bg-muted/80 text-muted-foreground hover:text-foreground"
-          >
-            <X className="size-4" />
-          </Button>
-        ) : (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onToggle}
-            className="shrink-0 hover:bg-muted/80 text-muted-foreground hover:text-foreground"
-          >
-            {collapsed ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
-          </Button>
-        )}
+        <span className={label}>
+          <Brand />
+        </span>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onToggle}
+          aria-label="Ciutkan / lebarkan sidebar"
+          className="shrink-0 text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+        >
+          {collapsed === null ? (
+            <>
+              <ChevronRight className="size-4 xl:hidden" />
+              <ChevronLeft className="hidden size-4 xl:block" />
+            </>
+          ) : collapsed ? (
+            <ChevronRight className="size-4" />
+          ) : (
+            <ChevronLeft className="size-4" />
+          )}
+        </Button>
       </div>
 
       <Separator />
 
-      {/* Nav */}
-      <nav className="flex flex-1 flex-col gap-1 p-3">
-        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            onClick={isMobile ? onClose : undefined}
-            title={collapsed && !isMobile ? label : undefined}
-            activeProps={{ className: "bg-primary/10 text-primary font-semibold" }}
-            className={cn(
-              "text-muted-foreground hover:bg-muted/60 hover:text-foreground flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200",
-              collapsed && !isMobile && "justify-center px-2",
-            )}
-          >
-            <Icon className="size-4 shrink-0" />
-            {(!collapsed || isMobile) && <span>{label}</span>}
-          </Link>
+      <nav
+        aria-label="Navigasi utama"
+        className={cn("flex flex-1 flex-col gap-1 overflow-y-auto", railPadding(collapsed))}
+      >
+        {NAV_ITEMS.map((item) => (
+          <NavLink key={item.to} item={item} collapsed={collapsed} />
         ))}
       </nav>
 
-      {/* Bottom nav */}
-      <div className="p-3">
+      <div className={railPadding(collapsed)}>
         <Separator className="mb-3" />
-        {BOTTOM_NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            onClick={isMobile ? onClose : undefined}
-            title={collapsed && !isMobile ? label : undefined}
-            activeProps={{ className: "bg-primary/10 text-primary font-semibold" }}
-            className={cn(
-              "text-muted-foreground hover:bg-muted/60 hover:text-foreground flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200",
-              collapsed && !isMobile && "justify-center px-2",
-            )}
-          >
-            <Icon className="size-4 shrink-0" />
-            {(!collapsed || isMobile) && <span>{label}</span>}
-          </Link>
+        {BOTTOM_NAV_ITEMS.map((item) => (
+          <NavLink key={item.to} item={item} collapsed={collapsed} />
         ))}
       </div>
     </div>
   )
+}
+
+function NavLink({
+  item: { to, label, icon: Icon },
+  collapsed = false,
+  mobile = false,
+  onClick,
+}: {
+  item: NavItem
+  collapsed?: SidebarCollapsed
+  mobile?: boolean
+  onClick?: () => void
+}) {
+  const compact = !mobile && collapsed !== false
+  return (
+    <Link
+      to={to}
+      onClick={onClick}
+      // Tooltip native saat ikon saja (mode ringkas).
+      title={compact ? label : undefined}
+      activeProps={{ className: "bg-primary/10 text-primary font-semibold" }}
+      className={cn(
+        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors duration-200 hover:bg-muted/60 hover:text-foreground active:bg-muted/80",
+        mobile ? "min-h-11" : "min-h-10 pointer-coarse:min-h-11",
+        !mobile && collapsed === true && "justify-center px-2",
+        !mobile && collapsed === null && "justify-center px-2 xl:justify-start xl:px-3"
+      )}
+    >
+      <Icon className="size-4 shrink-0" />
+      <span className={mobile ? undefined : labelClass(collapsed)}>{label}</span>
+    </Link>
+  )
+}
+
+/** Rel ikon (56px) pakai padding 8px supaya target ikon 40px, bukan 32px. */
+function railPadding(collapsed: SidebarCollapsed) {
+  if (collapsed === true) return "p-2"
+  if (collapsed === null) return "p-2 xl:p-3"
+  return "p-3"
 }

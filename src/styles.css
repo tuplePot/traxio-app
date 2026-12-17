@@ -280,9 +280,46 @@
     @apply border-border outline-ring/50;
   }
 
+  /* Safari/iOS menggambar kotak search bawaan (radius sendiri) di dalam
+     border kita → sudut terlihat dobel. Preflight Tailwind v4 tidak me-reset ini. */
+  input[type="search"] {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
   html {
     @apply font-sans;
     -webkit-tap-highlight-color: transparent;
+    /* No font inflation when a phone rotates to landscape. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  /* The app shell scrolls inside <main>, so the page itself never should:
+     no pull-to-refresh / rubber-band on the whole document. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+
+  /* Controls fire click without the double-tap-zoom wait. Zoom itself
+     stays enabled (pinch still works). */
+  button,
+  a,
+  [role="button"],
+  [role="tab"],
+  label {
+    touch-action: manipulation;
+  }
+
+  /* iOS zooms the page when a focused field is under 16px. Touch screens
+     always get 16px; mouse users keep the denser desktop sizes. */
+  @media (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
   }
 
   body {
@@ -328,19 +365,22 @@
     box-shadow: var(--glass-popover-shadow);
   }
 
-  /* Sidebar glass */
-  aside {
+  /* Sidebar glass — hanya sidebar app. `aside` lain (mis. daftar market di
+     watchlist) berisi Card bulat; latar kotak di belakangnya bikin sudut dobel. */
+  aside[data-slot="app-sidebar"] {
     background: var(--glass-aside-bg) !important;
     backdrop-filter: blur(24px) saturate(170%);
     -webkit-backdrop-filter: blur(24px) saturate(170%);
     border-right: 1px solid var(--glass-aside-border) !important;
   }
 
-  /* Primary button glow — follows the active accent */
-  [data-slot="button"][class*="bg-primary"]:not(:disabled) {
+  /* Primary button glow — hanya tombol primary solid (`.bg-primary`).
+     `[class*="bg-primary"]` dulu ikut kena `bg-primary/10`, `hover:bg-primary/20`
+     dst. → halo hijau 20px di tombol tipis yang saling tumpang-tindih. */
+  [data-slot="button"].bg-primary:not(:disabled) {
     box-shadow:
-      0 0 20px color-mix(in oklch, var(--primary) 40%, transparent),
-      0 0 6px color-mix(in oklch, var(--primary) 25%, transparent);
+      0 1px 2px color-mix(in oklch, var(--primary) 30%, transparent),
+      0 4px 12px -4px color-mix(in oklch, var(--primary) 45%, transparent);
   }
 
   /* Input glass */
@@ -376,4 +416,43 @@
 ::selection {
   background: color-mix(in oklch, var(--primary) 30%, transparent);
   color: var(--foreground);
+}
+
+/* ============================================================
+   MOBILE / SAFE AREA UTILITIES
+   env() values are 0 unless the viewport meta has
+   viewport-fit=cover (set in routes/__root.tsx).
+   ============================================================ */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@utility ps-safe {
+  padding-inline-start: env(safe-area-inset-left, 0px);
+}
+@utility pe-safe {
+  padding-inline-end: env(safe-area-inset-right, 0px);
+}
+/* Sheet / drawer content: 1rem breathing room above the home indicator. */
+@utility pb-safe-4 {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Swipeable rows (tabs, chips, toolbars): scroll sideways without a bar,
+   and never drag the page along when they hit the end. */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Chart layar penuh (TradingViewChart): backdrop-filter pada kartu glass
+   membuat `position: fixed` di dalamnya relatif ke kartu, bukan viewport. */
+html[data-chart-fullscreen] [data-slot="card"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }

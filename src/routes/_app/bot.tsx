@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import Content from "@/features/bot/Content"
-import { Typography } from "@/components/ui/typography"
+import { PageHeader } from "@/components/layout/PageHeader"
 
 export const Route = createFileRoute("/_app/bot")({
   component: BotPage,
@@ -8,17 +8,11 @@ export const Route = createFileRoute("/_app/bot")({
 
 function BotPage() {
   return (
-    <div className="mx-auto max-w-full space-y-6">
-      <div>
-        <Typography variant="h1" className="mb-1">
-          Bot Paper Trading
-        </Typography>
-        <Typography variant="muted">
-          Strategi tren 4H + pullback, LONG saja, 1x, dicek otomatis tiap 4 jam
-          (simulasi)
-        </Typography>
-      </div>
-
+    <div className="mx-auto w-full max-w-6xl space-y-4 md:space-y-6">
+      <PageHeader
+        title="Bot Paper Trading"
+        description="Strategi tren 4H + pullback, LONG saja, 1x, dicek otomatis tiap 4 jam (simulasi)"
+      />
       <Content />
     </div>
   )

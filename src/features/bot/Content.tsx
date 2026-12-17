@@ -19,7 +19,7 @@ export default function Content() {
       {/* Scrolls sideways on narrow screens; taller list keeps the active underline unclipped. */}
       <TabsList
         variant="line"
-        className="max-w-full justify-start overflow-x-auto overflow-y-hidden pb-2 group-data-horizontal/tabs:h-10"
+        className="max-w-full scrollbar-none justify-start overflow-x-auto overflow-y-hidden pb-2 group-data-horizontal/tabs:h-10"
       >
         <TabsTrigger value="overview">
           <Activity className="size-3" />

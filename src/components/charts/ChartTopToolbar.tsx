@@ -5,6 +5,10 @@ import {
   ChartCandlestick,
   ChartLine,
   ChartNoAxesCombined,
+  ChevronDown,
+  Maximize2,
+  Minimize2,
+  PencilRuler,
   SlidersHorizontal,
 } from "lucide-react"
 import type { ReactNode } from "react"
@@ -15,6 +19,8 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
@@ -59,6 +65,11 @@ interface ChartTopToolbarProps {
   timeframe?: string
   onTimeframeChange?: (value: string) => void
   extra?: ReactNode
+  fullscreen: boolean
+  onFullscreenChange: (on: boolean) => void
+  /** Mobile: sidebar drawing tools disembunyikan sampai tombol ini ditekan. */
+  drawingToolsOpen: boolean
+  onDrawingToolsOpenChange: (open: boolean) => void
 }
 
 const SCALE_MODES: { value: ScaleMode; label: string; hint: string }[] = [
@@ -91,18 +102,26 @@ export function ChartTopToolbar({
   timeframe,
   onTimeframeChange,
   extra,
+  fullscreen,
+  onFullscreenChange,
+  drawingToolsOpen,
+  onDrawingToolsOpenChange,
 }: ChartTopToolbarProps) {
   const toggleIndicator = (id: IndicatorId, on: boolean) =>
     onIndicatorsChange(on ? [...indicators, id] : indicators.filter((i) => i !== id))
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <div
+      role="toolbar"
+      aria-label="Toolbar chart"
+      className="flex scrollbar-none items-center gap-2 overflow-x-auto px-2 py-2 sm:flex-wrap sm:justify-between sm:overflow-visible"
+    >
+      <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
         <ToggleGroup
           aria-label="Skala harga"
           value={[scaleMode]}
           onValueChange={single(onScaleModeChange)}
-          className={toolbarGroupClass}
+          className={cn(toolbarGroupClass, "max-sm:order-3")}
         >
           {SCALE_MODES.map((m) => (
             <ChartTooltip key={m.value} label={m.hint}>
@@ -117,7 +136,7 @@ export function ChartTopToolbar({
           aria-label="Tipe chart"
           value={[chartType]}
           onValueChange={single(onChartTypeChange)}
-          className={toolbarGroupClass}
+          className={cn(toolbarGroupClass, "max-sm:order-2")}
         >
           <ChartTooltip label="Line">
             <ToggleGroupItem value="line" aria-label="Line" className={toolbarItemClass}>
@@ -132,14 +151,14 @@ export function ChartTopToolbar({
           <ChartTooltip label="Candlestick">
             <ToggleGroupItem value="candles" className={toolbarItemClass}>
               <ChartCandlestick />
-              Candles
+              <span className="@max-4xl:sr-only">Candles</span>
             </ToggleGroupItem>
           </ChartTooltip>
         </ToggleGroup>
       </div>
 
-      <div className="flex max-w-full flex-wrap items-center gap-2">
-        <ChartToolbarGroup>
+      <div className="contents sm:flex sm:max-w-full sm:flex-wrap sm:items-center sm:gap-2">
+        <ChartToolbarGroup className="max-sm:order-4">
           <ChartTooltip label="Undo">
             <Button
               variant="ghost"
@@ -167,7 +186,17 @@ export function ChartTopToolbar({
           </ChartTooltip>
         </ChartToolbarGroup>
 
-        <ChartToolbarGroup>
+        <ChartToolbarGroup className="max-sm:order-2">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Drawing tools"
+            aria-pressed={drawingToolsOpen}
+            onClick={() => onDrawingToolsOpenChange(!drawingToolsOpen)}
+            className={cn(toolbarItemClass, "sm:hidden")}
+          >
+            <PencilRuler />
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -175,7 +204,7 @@ export function ChartTopToolbar({
               }
             >
               <ChartNoAxesCombined />
-              Indicators
+              <span className="@max-4xl:sr-only">Indicators</span>
               {indicators.length > 0 && (
                 <span className="rounded bg-primary px-1 text-[10px] text-primary-foreground">
                   {indicators.length}
@@ -201,14 +230,45 @@ export function ChartTopToolbar({
           {extra}
         </ChartToolbarGroup>
 
-        <ChartToolbarGroup className="max-w-full overflow-x-auto">
+        <ChartToolbarGroup className="max-sm:order-first sm:max-w-full sm:overflow-x-auto">
           {timeframes && timeframes.length > 0 && (
             <>
+              {/* Chart sempit (< 896px): 8 tombol timeframe jadi satu dropdown. */}
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Timeframe: ${timeframes.find((t) => t.value === timeframe)?.label ?? "-"}`}
+                      className={cn(toolbarItemClass, "gap-1 px-2 font-mono @4xl:hidden")}
+                    />
+                  }
+                >
+                  {timeframes.find((t) => t.value === timeframe)?.label ?? "TF"}
+                  <ChevronDown className="text-muted-foreground" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-32">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Timeframe</DropdownMenuLabel>
+                    <DropdownMenuRadioGroup
+                      value={timeframe ?? ""}
+                      onValueChange={(v) => onTimeframeChange?.(v as string)}
+                    >
+                      {timeframes.map((tf) => (
+                        <DropdownMenuRadioItem key={tf.value} value={tf.value} className="font-mono">
+                          {tf.label}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <ToggleGroup
                 aria-label="Timeframe"
                 value={timeframe ? [timeframe] : []}
                 onValueChange={single((v: string) => onTimeframeChange?.(v))}
-                className="gap-0.5"
+                className="gap-0.5 @max-4xl:hidden"
               >
                 {timeframes.map((tf) => (
                   <ToggleGroupItem
@@ -254,6 +314,18 @@ export function ChartTopToolbar({
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
+          <ChartTooltip label={fullscreen ? "Keluar layar penuh" : "Layar penuh"}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={fullscreen ? "Keluar layar penuh" : "Layar penuh"}
+              aria-pressed={fullscreen}
+              onClick={() => onFullscreenChange(!fullscreen)}
+              className={toolbarItemClass}
+            >
+              {fullscreen ? <Minimize2 /> : <Maximize2 />}
+            </Button>
+          </ChartTooltip>
         </ChartToolbarGroup>
       </div>
     </div>

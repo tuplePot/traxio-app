@@ -21,15 +21,11 @@ function WatchlistPage() {
   const { data } = useSuspenseQuery(watchlistQueryOptions())
 
   return (
-    <div className="flex h-full flex-col gap-4">
-      <div className="hidden md:block">
-        <Typography size="lg" weight="bold">
-          Watchlist
-        </Typography>
-        <Typography size="sm" color="muted">
-          Pantau pergerakan simbol favoritmu secara realtime
-        </Typography>
-      </div>
+    <div className="flex h-full flex-col">
+      {/* Ruang vertikal dipakai untuk chart; judul tetap ada untuk screen reader. */}
+      <Typography variant="h1" className="sr-only">
+        Market & Watchlist
+      </Typography>
       <WatchlistClient initialItems={data.items} initialGroups={data.groups} />
     </div>
   )

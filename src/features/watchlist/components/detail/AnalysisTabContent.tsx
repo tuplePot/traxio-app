@@ -7,13 +7,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Progress, ProgressIndicator, ProgressTrack } from "@/components/ui/progress"
 import { Typography } from "@/components/ui/typography"
-import type { WatchlistItem } from "@/db/schema/watchlist"
+import type { MarketSymbol } from "@/features/watchlist/market"
 import { cn } from "@/lib/utils"
 import { analyzeSymbol } from "@/server/market-analysis"
 import type { AnalysisResult } from "@/server/market-analysis"
 
 interface AnalysisTabContentProps {
-  activeItem: WatchlistItem
+  activeItem: MarketSymbol
 }
 
 const SIGNAL_STYLE: Record<AnalysisResult["signal"], string> = {
@@ -55,7 +55,7 @@ export function AnalysisTabContent({ activeItem }: AnalysisTabContentProps) {
   }
 
   return (
-    <div className="flex flex-col gap-5 overflow-y-auto p-4">
+    <div className="flex flex-col gap-5 overflow-y-auto p-3 sm:p-4">
       <div className="flex items-center gap-3">
         <Badge className={cn("px-2.5 py-1 text-sm font-semibold", SIGNAL_STYLE[result.signal])}>
           {result.signal}
@@ -120,11 +120,11 @@ export function AnalysisTabContent({ activeItem }: AnalysisTabContentProps) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border bg-muted/30 px-3 py-2">
+    <div className="min-w-0 rounded-md border bg-muted/30 px-3 py-2">
       <Typography size="xs" color="muted" className="tracking-widest uppercase">
         {label}
       </Typography>
-      <Typography size="sm" weight="semibold" className="font-mono">
+      <Typography size="sm" weight="semibold" className="font-mono break-all tabular-nums">
         {value}
       </Typography>
     </div>

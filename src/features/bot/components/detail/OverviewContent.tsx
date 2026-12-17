@@ -60,7 +60,8 @@ export default function OverviewContent() {
     }
   }
 
-  async function handleClose(id: string) {
+  async function handleClose(id: string, symbol: string) {
+    if (!confirm(`Tutup posisi ${symbol} sekarang di harga pasar (simulasi)?`)) return
     setClosingId(id)
     try {
       await closePaperPosition({ data: { id } })
@@ -154,7 +155,7 @@ export default function OverviewContent() {
               </Typography>
               <Typography
                 as="p"
-                className={cn("mt-0.5 font-mono text-lg font-bold", className)}
+                className={cn("mt-0.5 font-mono text-base font-bold tabular-nums break-all sm:text-lg", className)}
               >
                 {value}
               </Typography>
@@ -189,7 +190,7 @@ export default function OverviewContent() {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">
-          <Button onClick={handleRunNow} disabled={running}>
+          <Button onClick={handleRunNow} disabled={running} className="max-sm:w-full">
             {running ? <Loader2 className="animate-spin" /> : <Play />}
             Jalankan sekarang
           </Button>
@@ -207,7 +208,42 @@ export default function OverviewContent() {
               Tidak ada posisi terbuka — bot sedang di cash.
             </Typography>
           ) : (
-            <Table>
+            <>
+            {/* Mobile: satu kartu per posisi, semua level harga tetap terlihat */}
+            <ul className="flex flex-col gap-3 md:hidden">
+              {account.openPositions.map((p) => (
+                <li key={p.id} className="rounded-lg border bg-muted/20 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Typography as="span" className="truncate font-mono text-sm font-semibold">
+                        {p.symbol}
+                      </Typography>
+                      <TierBadge tier={p.tier} />
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      disabled={closingId === p.id}
+                      onClick={() => handleClose(p.id, p.symbol)}
+                      aria-label={`Tutup posisi ${p.symbol}`}
+                    >
+                      {closingId === p.id ? <Loader2 className="animate-spin" /> : <X />}
+                      Tutup
+                    </Button>
+                  </div>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                    <PositionStat label="Entry" value={formatPrice(p.entryPrice)} />
+                    <PositionStat label="Notional" value={`${formatUsd(p.notional)} · 1x`} />
+                    <PositionStat label="Stop-loss" value={formatPrice(p.stopLoss)} className="text-red-500" />
+                    <PositionStat label="Take-profit" value={formatPrice(p.takeProfit)} className="text-green-500" />
+                  </dl>
+                  <Typography variant="caption" className="mt-2">
+                    Dibuka {formatDate(p.openedAt, { withTime: true, format: "short" })}
+                  </Typography>
+                </li>
+              ))}
+            </ul>
+            <Table className="hidden md:table">
               <TableHeader>
                 <TableRow>
                   <TableHead>Simbol</TableHead>
@@ -252,7 +288,7 @@ export default function OverviewContent() {
                         variant="ghost"
                         size="xs"
                         disabled={closingId === p.id}
-                        onClick={() => handleClose(p.id)}
+                        onClick={() => handleClose(p.id, p.symbol)}
                       >
                         {closingId === p.id ? (
                           <Loader2 className="animate-spin" />
@@ -266,6 +302,7 @@ export default function OverviewContent() {
                 ))}
               </TableBody>
             </Table>
+            </>
           )}
         </CardContent>
       </Card>
@@ -328,7 +365,7 @@ export default function OverviewContent() {
                     key={p.id}
                     className="flex items-center justify-between gap-2 py-2"
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <Typography
                         as="span"
                         className="font-mono text-sm font-semibold"
@@ -354,6 +391,23 @@ export default function OverviewContent() {
           </CardContent>
         </Card>
       </div>
+    </div>
+  )
+}
+
+function PositionStat({
+  label,
+  value,
+  className,
+}: {
+  label: string
+  value: string
+  className?: string
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[10px] tracking-widest text-muted-foreground uppercase">{label}</dt>
+      <dd className={cn("font-mono font-medium tabular-nums break-all", className)}>{value}</dd>
     </div>
   )
 }

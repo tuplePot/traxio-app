@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { addToWatchlist, removeFromWatchlist } from "@/server/watchlist"
 import { moveSymbolToGroup } from "@/server/watchlist-groups"
-import type { TVSymbol } from "@/server/symbol-search"
+import type { MarketSymbol } from "../market"
 import type { WatchlistItem } from "@/db/schema/watchlist"
 
 interface UseWatchlistItemsOptions {
@@ -22,13 +22,13 @@ export function useWatchlistItems({
 
   const [items, setItems] = useState<WatchlistItem[]>(initialItems)
 
-  async function addSymbol(sym: TVSymbol, groupId: string | null) {
+  async function addSymbol(sym: MarketSymbol, groupId: string | null) {
     const item = await addToWatchlist({
       data: {
         symbol: sym.symbol,
         exchange: sym.exchange,
-        description: sym.description,
-        symbolType: sym.type,
+        description: sym.description ?? undefined,
+        symbolType: sym.symbolType ?? undefined,
         groupId,
       },
     })

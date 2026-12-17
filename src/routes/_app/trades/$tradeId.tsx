@@ -4,9 +4,16 @@ import { getTrade, deleteTrade } from "@/server/trades"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
-import { ChevronLeft, Pencil, Trash2, TrendingUp, TrendingDown } from "lucide-react"
+import {
+  ChevronLeft,
+  Pencil,
+  Trash2,
+  TrendingUp,
+  TrendingDown,
+} from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useState } from "react"
+import { PageHeader, backLinkClass } from "@/components/layout/PageHeader"
 
 function tradeQueryOptions(id: string) {
   return {
@@ -21,11 +28,23 @@ export const Route = createFileRoute("/_app/trades/$tradeId")({
   component: TradeDetailPage,
 })
 
-function MetaRow({ label, value, valueClass }: { label: string; value: React.ReactNode; valueClass?: string }) {
+function MetaRow({
+  label,
+  value,
+  valueClass,
+}: {
+  label: string
+  value: React.ReactNode
+  valueClass?: string
+}) {
   return (
     <div className="flex flex-col gap-0.5">
-      <p className="text-muted-foreground text-[10px] tracking-widest">{label}</p>
-      <p className={cn("text-sm font-medium", valueClass)}>{value}</p>
+      <p className="text-[10px] tracking-widest text-muted-foreground">
+        {label}
+      </p>
+      <p className={cn("text-sm font-medium break-words", valueClass)}>
+        {value}
+      </p>
     </div>
   )
 }
@@ -61,63 +80,96 @@ function TradeDetailPage() {
           : "text-muted-foreground"
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link to="/trades" className="text-muted-foreground hover:text-foreground transition-colors">
-            <ChevronLeft className="size-4" />
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 md:gap-6">
+      <PageHeader
+        leading={
+          <Link
+            to="/trades"
+            aria-label="Kembali ke daftar trade"
+            className={backLinkClass}
+          >
+            <ChevronLeft />
           </Link>
-          <div className="flex items-center gap-2">
+        }
+        title={
+          <span className="flex min-w-0 items-center gap-2">
             {trade.direction === "LONG" ? (
-              <TrendingUp className="size-4 text-green-500" />
+              <TrendingUp
+                className="size-4 shrink-0 text-green-500"
+                aria-label="Long"
+              />
             ) : (
-              <TrendingDown className="size-4 text-red-500" />
+              <TrendingDown
+                className="size-4 shrink-0 text-red-500"
+                aria-label="Short"
+              />
             )}
-            <h1 className="font-mono text-lg font-semibold">{trade.symbol}</h1>
-            <span className={cn("text-sm font-bold", outcomeColor)}>
+            <span className="truncate font-mono">{trade.symbol}</span>
+            <span className={cn("shrink-0 text-sm font-bold", outcomeColor)}>
               {trade.outcome ?? "OPEN"}
             </span>
-          </div>
-        </div>
-
-        <div className="flex gap-2">
-          <Link
-            to="/trades/$tradeId/edit"
-            params={{ tradeId }}
-            className={buttonVariants({ size: "sm", variant: "outline" })}
-          >
-            <Pencil className="mr-1.5 size-3.5" />
-            Edit
-          </Link>
-          <Button size="sm" variant="destructive" onClick={handleDelete} disabled={deleting}>
-            <Trash2 className="mr-1.5 size-3.5" />
-            {deleting ? "..." : "Hapus"}
-          </Button>
-        </div>
-      </div>
+          </span>
+        }
+        actions={
+          <>
+            <Link
+              to="/trades/$tradeId/edit"
+              params={{ tradeId }}
+              className={buttonVariants({ size: "sm", variant: "outline" })}
+            >
+              <Pencil className="size-3.5" />
+              Edit
+            </Link>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={handleDelete}
+              disabled={deleting}
+            >
+              <Trash2 className="size-3.5" />
+              {deleting ? "..." : "Hapus"}
+            </Button>
+          </>
+        }
+      />
 
       {/* Price details */}
       <Card>
         <CardHeader className="border-b py-3">
-          <span className="text-muted-foreground text-xs tracking-widest">PRICE LEVELS</span>
+          <span className="text-xs tracking-widest text-muted-foreground">
+            PRICE LEVELS
+          </span>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-4 py-4 sm:grid-cols-4">
-          <MetaRow label="ENTRY" value={trade.entryPrice.toFixed(2)} valueClass="font-mono" />
+          <MetaRow
+            label="ENTRY"
+            value={trade.entryPrice.toFixed(2)}
+            valueClass="font-mono"
+          />
           <MetaRow
             label="EXIT"
             value={trade.exitPrice?.toFixed(2) ?? "—"}
             valueClass="font-mono"
           />
-          <MetaRow label="STOP LOSS" value={trade.stopLoss.toFixed(2)} valueClass="font-mono text-red-500" />
-          <MetaRow label="TAKE PROFIT" value={trade.takeProfit.toFixed(2)} valueClass="font-mono text-green-500" />
+          <MetaRow
+            label="STOP LOSS"
+            value={trade.stopLoss.toFixed(2)}
+            valueClass="font-mono text-red-500"
+          />
+          <MetaRow
+            label="TAKE PROFIT"
+            value={trade.takeProfit.toFixed(2)}
+            valueClass="font-mono text-green-500"
+          />
         </CardContent>
       </Card>
 
       {/* Analysis */}
       <Card>
         <CardHeader className="border-b py-3">
-          <span className="text-muted-foreground text-xs tracking-widest">ANALYSIS</span>
+          <span className="text-xs tracking-widest text-muted-foreground">
+            ANALYSIS
+          </span>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-4 py-4 sm:grid-cols-3">
           <MetaRow
@@ -144,7 +196,7 @@ function TradeDetailPage() {
 
       {/* Timestamps */}
       <Card>
-        <CardContent className="flex gap-6 py-3">
+        <CardContent className="flex flex-wrap gap-x-6 gap-y-3 py-3">
           <MetaRow
             label="DIBUAT"
             value={new Date(trade.createdAt).toLocaleString("id-ID")}

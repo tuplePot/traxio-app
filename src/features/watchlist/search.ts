@@ -8,7 +8,12 @@ import { INTERVALS } from "./constants"
 export const watchlistSearchSchema = z.object({
   /** Id grup aktif. Kosong = "Semua". */
   group: z.string().optional().catch(undefined),
-  /** Id item watchlist yang sedang dibuka. Kosong = item pertama. */
+  /**
+   * Simbol yang sedang dibuka, "EXCHANGE:SYMBOL" — tidak harus tersimpan di
+   * watchlist. Kosong = favorit pertama (atau BTCUSDT kalau watchlist kosong).
+   */
+  s: z.string().max(80).optional().catch(undefined),
+  /** Format lama (id item watchlist); tetap dibaca supaya link lama jalan. */
   item: z.string().optional().catch(undefined),
   /** Kosong = "chart". */
   tab: z.enum(["chart", "news", "analysis"]).optional().catch(undefined),

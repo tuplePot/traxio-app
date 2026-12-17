@@ -43,8 +43,16 @@ type PrefKey =
   | "notifySerok"
 
 const PREF_OPTIONS: { key: PrefKey; label: string; description: string }[] = [
-  { key: "notifyBuy", label: "BUY", description: "Bot membuka paper trade baru" },
-  { key: "notifyExit", label: "EXIT", description: "Posisi kena SL/TP atau ditutup manual" },
+  {
+    key: "notifyBuy",
+    label: "BUY",
+    description: "Bot membuka paper trade baru",
+  },
+  {
+    key: "notifyExit",
+    label: "EXIT",
+    description: "Posisi kena SL/TP atau ditutup manual",
+  },
   { key: "notifyInfo", label: "Info", description: "Informasi umum dari bot" },
   { key: "notifyError", label: "Error", description: "Bot gagal berjalan" },
   {
@@ -56,7 +64,7 @@ const PREF_OPTIONS: { key: PrefKey; label: string; description: string }[] = [
     key: "notifySerok",
     label: "Serok (sinyal beli)",
     description:
-      "Sinyal \"layak dibeli\" dari scanner Serok — informasi saja, bukan auto-trade",
+      'Sinyal "layak dibeli" dari scanner Serok — informasi saja, bukan auto-trade',
   },
 ]
 
@@ -73,7 +81,11 @@ export default function NotificationsContent() {
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
-  async function run(key: string, action: () => Promise<unknown>, success?: string) {
+  async function run(
+    key: string,
+    action: () => Promise<unknown>,
+    success?: string
+  ) {
     setBusy(key)
     setMessage(null)
     try {
@@ -141,8 +153,8 @@ export default function NotificationsContent() {
               <AlertTriangle />
               <AlertTitle>Token bot belum diisi</AlertTitle>
               <AlertDescription>
-                Buat bot lewat @BotFather, isi <code>TELEGRAM_BOT_TOKEN</code> di{" "}
-                <code>.env</code>, lalu restart dev server dan worker.
+                Buat bot lewat @BotFather, isi <code>TELEGRAM_BOT_TOKEN</code>{" "}
+                di <code>.env</code>, lalu restart dev server dan worker.
               </AlertDescription>
             </Alert>
           ) : data.botError ? (
@@ -158,8 +170,9 @@ export default function NotificationsContent() {
                   <AlertTriangle />
                   <AlertTitle>Worker tidak berjalan</AlertTitle>
                   <AlertDescription>
-                    Menghubungkan akun dan perintah seperti /status butuh worker.
-                    Jalankan <code>bun run bot</code> di terminal terpisah.
+                    Menghubungkan akun dan perintah seperti /status butuh
+                    worker. Jalankan <code>bun run bot</code> di terminal
+                    terpisah.
                   </AlertDescription>
                 </Alert>
               )}
@@ -169,13 +182,17 @@ export default function NotificationsContent() {
                   <Typography variant="muted">
                     Terhubung{data.username ? ` sebagai @${data.username}` : ""}
                     {data.linkedAt &&
-                      ` sejak ${formatDate(data.linkedAt, { withTime: true })}`}
-                    {" "}ke @{data.botUsername}.
+                      ` sejak ${formatDate(data.linkedAt, { withTime: true })}`}{" "}
+                    ke @{data.botUsername}.
                   </Typography>
                   <div className="flex flex-wrap gap-2">
                     <Button
                       onClick={() =>
-                        run("test", () => sendTelegramTest(), "Pesan tes terkirim — cek Telegram kamu.")
+                        run(
+                          "test",
+                          () => sendTelegramTest(),
+                          "Pesan tes terkirim — cek Telegram kamu."
+                        )
                       }
                       disabled={busy !== null}
                     >
@@ -190,7 +207,11 @@ export default function NotificationsContent() {
                       variant="outline"
                       onClick={() => {
                         setWaitingLink(false)
-                        run("unlink", () => unlinkTelegram(), "Telegram diputus.")
+                        run(
+                          "unlink",
+                          () => unlinkTelegram(),
+                          "Telegram diputus."
+                        )
                       }}
                       disabled={busy !== null}
                     >
@@ -215,7 +236,10 @@ export default function NotificationsContent() {
                     Hubungkan Telegram
                   </Button>
                   {waitingLink && (
-                    <Typography variant="caption" className="flex items-center gap-1.5">
+                    <Typography
+                      variant="caption"
+                      className="flex items-center gap-1.5"
+                    >
                       <Loader2 className="size-3 animate-spin" />
                       Menunggu kamu tekan Start di Telegram…
                     </Typography>
@@ -251,7 +275,9 @@ export default function NotificationsContent() {
               checked={data.prefs[opt.key]}
               disabled={busy !== null}
               onCheckedChange={(checked) =>
-                run(opt.key, () => updateTelegramPrefs({ data: { [opt.key]: checked } }))
+                run(opt.key, () =>
+                  updateTelegramPrefs({ data: { [opt.key]: checked } })
+                )
               }
             />
           ))}

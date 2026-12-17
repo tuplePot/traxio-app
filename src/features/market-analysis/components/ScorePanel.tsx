@@ -67,7 +67,7 @@ export function ScorePanel({ score }: ScorePanelProps) {
         <Separator />
 
         {/* Metrics */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
           <div>
             <p className="text-muted-foreground text-[10px] tracking-widest">CONFIDENCE</p>
             <p className={cn("text-xs font-bold", confidenceColor)}>{confidenceLevel.toUpperCase()}</p>

@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react"
-import type { WatchlistItem } from "@/db/schema/watchlist"
+import type { MarketSymbol } from "@/features/watchlist/market"
 import { CHART_BARS, INTERVAL_LABELS } from "@/features/watchlist/constants"
 import { INTERVAL_MS } from "@/types/market"
 import type { CandleSource, MarketInterval } from "@/types/market"
@@ -13,7 +13,7 @@ import { useSignalAlerts } from "./useSignalAlerts"
 import { useSignalEngine } from "./useSignalEngine"
 
 interface UseChartSignalsOptions {
-  item: WatchlistItem
+  item: MarketSymbol
   interval: MarketInterval
   candles: OHLCV[]
   source: CandleSource | null
