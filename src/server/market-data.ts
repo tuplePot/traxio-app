@@ -218,6 +218,16 @@ function parsePair(symbol: string, exchange: string): ParsedPair {
   return { raw, base: quote ? raw.slice(0, -quote.length) : raw, quote: quote ?? "USD", perp }
 }
 
+/** Bitget USDT-M perpetual (data publik). Hanya data candle — tidak ada order. */
+const bitget: Fetcher = async (symbol, interval, limit) => {
+  try {
+    const { getRecentCandles } = await import("@/lib/bitget/rest")
+    return (await getRecentCandles(symbol, interval, Math.min(limit, 1000))).candles
+  } catch {
+    return []
+  }
+}
+
 // ── Resolution ───────────────────────────────────────────────────────────────
 
 interface Candidate {
@@ -234,6 +244,7 @@ function usdCandidates(base: string): Candidate[] {
     { source: "bybit", symbol: `${base}USDT`, currency: "USD", fetch: bybit },
     { source: "okx", symbol: `${base}-USDT`, currency: "USD", fetch: okx },
     { source: "gate", symbol: `${base}_USDT`, currency: "USD", fetch: gate },
+    { source: "bitget", symbol: `${base}USDT`, currency: "USD", fetch: bitget },
   ]
 }
 
@@ -251,6 +262,8 @@ function exactCandidates(pair: ParsedPair, exchange: string): Candidate[] {
     case "GATEIO":
     case "GATE":
       return [{ source: "gate", symbol: `${pair.base}_${pair.quote}`, currency, fetch: gate }]
+    case "BITGET":
+      return [{ source: "bitget", symbol: `${pair.base}${pair.quote}`, currency, fetch: bitget }]
     default:
       return []
   }

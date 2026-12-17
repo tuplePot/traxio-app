@@ -59,6 +59,7 @@ export const SOURCE_LABELS: Record<CandleSource, string> = {
   bybit: "Bybit",
   okx: "OKX",
   gate: "Gate.io",
+  bitget: "Bitget Futures",
   coingecko: "CoinGecko",
   yahoo: "Yahoo Finance",
 }

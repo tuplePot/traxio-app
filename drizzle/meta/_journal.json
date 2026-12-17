@@ -29,6 +29,13 @@
       "when": 1797476352250,
       "tag": "0003_signal_records",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797522315575,
+      "tag": "0004_paper_trading",
+      "breakpoints": true
     }
   ]
 }

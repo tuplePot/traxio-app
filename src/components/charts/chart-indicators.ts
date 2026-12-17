@@ -1,10 +1,13 @@
 import type { LineData, Time } from "lightweight-charts"
 
-export type IndicatorId = "ma20" | "ema50" | "bb" | "volume"
+export type IndicatorId = "ma20" | "ema9" | "ema21" | "ema50" | "ema200" | "bb" | "volume"
 
 export const INDICATORS: { id: IndicatorId; label: string; color: string }[] = [
   { id: "ma20", label: "MA 20", color: "#f7a600" },
+  { id: "ema9", label: "EMA 9", color: "#22d3ee" },
+  { id: "ema21", label: "EMA 21", color: "#e879f9" },
   { id: "ema50", label: "EMA 50", color: "#3861fb" },
+  { id: "ema200", label: "EMA 200", color: "#f43f5e" },
   { id: "bb", label: "Bollinger Bands 20, 2", color: "#a855f7" },
   { id: "volume", label: "Volume", color: "#64748b" },
 ]

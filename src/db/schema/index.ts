@@ -10,3 +10,4 @@ export * from './push';
 export * from './serok';
 export { SINGLETON_ID } from './_common';
 export * from './signals';
+export * from './paper-trading';
