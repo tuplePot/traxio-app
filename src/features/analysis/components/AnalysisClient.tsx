@@ -18,6 +18,7 @@ import {
 } from "@/server/market-analysis"
 import type { AnalysisResult, AnalysisConfig } from "@/server/market-analysis"
 import { AnalysisCard, ScoreBar, SignalBadge } from "./AnalysisCard"
+import { OpenChartButton } from "./OpenChartButton"
 import { WatchlistAnalysisSection } from "./WatchlistAnalysisSection"
 import { watchlistDataQueryOptions } from "../hooks/useQuickWatchlist"
 import { addPortfolioPosition, removePortfolioPosition } from "@/server/portfolio"
@@ -534,6 +535,7 @@ function PortfolioPanel({ initialPortfolio }: { initialPortfolio: PortfolioPosit
                     )}
                   </div>
 
+                  <OpenChartButton symbol={pos.symbol} exchange={pos.exchange} className="-mt-1" />
                   <Button
                     variant="ghost"
                     size="icon-sm"

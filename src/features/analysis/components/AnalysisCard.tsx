@@ -2,6 +2,7 @@ import { useState } from "react"
 import { cn } from "@/lib/utils"
 import type { AnalysisResult } from "@/server/market-analysis"
 import { formatPrice } from "@/utils/currency"
+import { OpenChartButton } from "./OpenChartButton"
 import { QuickWatchlistMenu } from "./QuickWatchlistMenu"
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -89,10 +90,12 @@ export function AnalysisCard({ item, currency, usdToIdr }: {
           <p className="font-mono text-sm font-bold tabular-nums">{priceDisplay}</p>
           <Change value={item.change24h} />
         </div>
-        <QuickWatchlistMenu
-          symbol={{ symbol: item.symbol, exchange: item.exchange, name: item.name }}
-          className="-me-1.5 -mt-1"
-        />
+        <div className="-me-1.5 -mt-1 flex shrink-0 items-center">
+          <OpenChartButton symbol={item.symbol} exchange={item.exchange} />
+          <QuickWatchlistMenu
+            symbol={{ symbol: item.symbol, exchange: item.exchange, name: item.name }}
+          />
+        </div>
       </div>
 
       <div className="mt-2.5">
